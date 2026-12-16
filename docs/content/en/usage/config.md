@@ -56,6 +56,7 @@ The template uses Go [`text/template`](https://pkg.go.dev/text/template) syntax.
 | Variable | Description |
 |---|---|
 | `{{.msgid}}` | Telegram message ID |
+| `{{.fileid}}` | Telegram photo or document ID (not the message ID; empty when unavailable) |
 | `{{.msgtags}}` | Hashtags found in the message, joined with `_` |
 | `{{.msggen}}` | Filename generated from the message |
 | `{{.msgdate}}` | Message date, formatted `YYYY-MM-DD_HH-MM-SS` |
@@ -72,6 +73,8 @@ Examples:
 # Use original name if available, otherwise a generated name
 /template {{.origname}}
 ```
+
+To skip repeated forwards of the same media, use `{{.fileid}}_{{.origname}}` and set the conflict strategy to “Always skip”. This only skips an existing file at the same destination path; it does not compare file contents.
 
 {{< hint info >}}
 When an album is saved as a batch (media groups sent to the bot, and watched albums matched by a `NEW-FOR-ALBUM` rule), files without their own caption use the album's caption for template variables and message rules, so `{{.msgtags}}` and `{{.msgraw}}` are populated for every item. If the template produces the same name for several items, later items keep their generated name.

@@ -305,6 +305,7 @@ bot:
 
         Available variables:
         - {{"{{.msgid}}"}}: Message ID
+        - {{"{{.fileid}}"}}: Telegram photo or document ID (empty when unavailable)
         - {{"{{.msgtags}}"}}: Tags in the message, joined with underscore
         - {{"{{.msggen}}"}}: Generated filename from the message
         - {{"{{.msgdate}}"}}: Message date, format YYYY-MM-DD_HH-MM-SS

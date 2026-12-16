@@ -27,6 +27,7 @@ func IsSupported(media tg.MessageMediaClass) bool {
 }
 
 type FilenameTemplateData struct {
+	FileID   string `json:"fileid,omitempty"`
 	MsgID    string `json:"msgid,omitempty"`
 	MsgTags  string `json:"msgtags,omitempty"`
 	MsgGen   string `json:"msggen,omitempty"`
@@ -38,6 +39,7 @@ type FilenameTemplateData struct {
 
 func (f FilenameTemplateData) ToMap() map[string]string {
 	return map[string]string{
+		"fileid":   f.FileID,
 		"msgid":    f.MsgID,
 		"msgtags":  f.MsgTags,
 		"msggen":   f.MsgGen,
@@ -165,6 +167,20 @@ func applyAlbumCaption(ctx context.Context, user *database.User, file tfile.TGFi
 
 func BuildFilenameTemplateData(message *tg.Message) map[string]string {
 	data := FilenameTemplateData{
+		// Forwarding changes the message ID but can reuse the same media.
+		FileID: func() string {
+			switch media := message.Media.(type) {
+			case *tg.MessageMediaDocument:
+				if doc, ok := media.Document.AsNotEmpty(); ok {
+					return intToStringOmitZero(doc.GetID())
+				}
+			case *tg.MessageMediaPhoto:
+				if photo, ok := media.Photo.AsNotEmpty(); ok {
+					return intToStringOmitZero(photo.GetID())
+				}
+			}
+			return ""
+		}(),
 		MsgID: func() string {
 			id := message.GetID()
 			if id == 0 {
