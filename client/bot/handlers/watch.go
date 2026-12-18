@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/gotd/td/telegram/message/markup"
 	"github.com/gotd/td/tg"
+	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/conflictutil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/mediautil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/ruleutil"
@@ -21,6 +22,7 @@ import (
 	"github.com/krau/SaveAny-Bot/common/i18n"
 	"github.com/krau/SaveAny-Bot/common/i18n/i18nk"
 	"github.com/krau/SaveAny-Bot/common/mediafilter"
+	"github.com/krau/SaveAny-Bot/common/tgdedup"
 	"github.com/krau/SaveAny-Bot/common/utils/tgutil"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/core"
@@ -316,11 +318,26 @@ func (w *watchMediaGroupHandler) addFile(chatID int64, userID uint, file tfile.T
 	})
 }
 
-// ListenUserbotMediaEvents consumes userbot media events until the channel is
-// closed. resolve returns the client context used for notifications.
+// ListenUserbotMediaEvents consumes userbot media events until shutdown.
+// resolve returns the client context used for notifications.
 func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Context) {
+	RunWatchMediaEvents(runCtx, userclient.GetMediaMessageCh(), resolve)
+}
+
+// RunWatchMediaEvents handles watched Telegram media from the supplied stream.
+func RunWatchMediaEvents(runCtx context.Context, events <-chan userclient.MediaMessageEvent, resolve func() *ext.Context) {
 	logger := log.FromContext(runCtx)
-	for event := range userclient.GetMediaMessageCh() {
+	for {
+		var event userclient.MediaMessageEvent
+		select {
+		case <-runCtx.Done():
+			return
+		case next, ok := <-events:
+			if !ok {
+				return
+			}
+			event = next
+		}
 		if event.File == nil || event.Ctx == nil {
 			continue
 		}
@@ -407,7 +424,9 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 					log.FromContext(ctx).Errorf("failed to execute filename template: %s", err)
 					break
 				}
-				file.SetName(sb.String())
+				if sb.Len() != 0 {
+					file.SetName(sb.String())
+				}
 			}
 
 			groupID, isGroup := file.Message().GetGroupedID()
@@ -441,16 +460,11 @@ func ListenUserbotMediaEvents(runCtx context.Context, resolve func() *ext.Contex
 				}
 			}
 		startCreateTask:
-			storagePath := path.Join(dirPath, file.Name())
-			injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
-			taskid := xid.New().String()
-			task, err := coretfile.NewTGFileTask(taskid, injectCtx, file, stor, storagePath, newWatchNotifyProgress(ctx, botCtx, user))
+			added, err := queueWatchMedia(ctx, botCtx, user, stor, path.Join(dirPath, file.Name()), file)
 			if err != nil {
-				logger.Errorf("create task failed: %s", err)
-				continue
+				logger.Errorf("enqueue watch media: %v", err)
 			}
-			if err := core.AddTask(injectCtx, task); err != nil {
-				logger.Errorf("add task failed: %s", err)
+			if !added {
 				continue
 			}
 			logger.Infof("Added media message task for user %d in chat %d: %s", chat.UserID, event.ChatID, file.Name())
@@ -524,22 +538,17 @@ func processWatchMediaGroup(ctx *ext.Context, botCtx *ext.Context, user *databas
 		})
 	}
 
-	injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
 	totalTasks := 0
 	for groupID, afiles := range albumFiles {
 		if len(afiles) == 1 {
 			af := afiles[0]
-			taskid := xid.New().String()
-			task, err := coretfile.NewTGFileTask(taskid, injectCtx, af.file, af.storage, path.Join(af.dirPath, af.file.Name()), newWatchNotifyProgress(ctx, botCtx, user))
+			added, err := queueWatchMedia(ctx, botCtx, user, af.storage, path.Join(af.dirPath, af.file.Name()), af.file)
 			if err != nil {
-				logger.Errorf("create task failed for album file: %s", err)
-				continue
+				logger.Errorf("enqueue watched album media: %v", err)
 			}
-			if err := core.AddTask(injectCtx, task); err != nil {
-				logger.Errorf("add task failed: %s", err)
-				continue
+			if added {
+				totalTasks++
 			}
-			totalTasks++
 			continue
 		}
 
@@ -551,18 +560,42 @@ func processWatchMediaGroup(ctx *ext.Context, botCtx *ext.Context, user *databas
 
 		for _, af := range afiles {
 			afstorPath := path.Join(af.dirPath, albumDir, af.file.Name())
-			taskid := xid.New().String()
-			task, err := coretfile.NewTGFileTask(taskid, injectCtx, af.file, albumStor, afstorPath, newWatchNotifyProgress(ctx, botCtx, user))
+			added, err := queueWatchMedia(ctx, botCtx, user, albumStor, afstorPath, af.file)
 			if err != nil {
-				logger.Errorf("create task failed for album file: %s", err)
-				continue
+				logger.Errorf("enqueue watched album media: %v", err)
 			}
-			if err := core.AddTask(injectCtx, task); err != nil {
-				logger.Errorf("add task failed: %s", err)
-				continue
+			if added {
+				totalTasks++
 			}
-			totalTasks++
 		}
 	}
 	logger.Infof("Added %d watch media tasks for user %d", totalTasks, user.ChatID)
+}
+
+// queueWatchMedia uses the same pre-download skip gate for individual posts
+// and for the final routed paths of items in watched albums.
+func queueWatchMedia(ctx *ext.Context, botCtx *ext.Context, user *database.User, stor storage.Storage, target string, file tfile.TGFileMessage) (bool, error) {
+	var lease *tgdedup.Lease
+	if conflictutil.EffectiveStrategy(user) == tcbdata.ConflictStrategySkip {
+		var skip bool
+		var err error
+		var reason tgdedup.Reason
+		lease, reason, err = tgdedup.Check(ctx, stor, target, file, user.SkipDownloadHistory)
+		skip = reason != tgdedup.Allow
+		if skip || err != nil {
+			return false, err
+		}
+		defer lease.Abort()
+	}
+	injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
+	taskID := xid.New().String()
+	task, err := coretfile.NewTGFileTask(taskID, injectCtx, file, stor, target, newWatchNotifyProgress(ctx, botCtx, user))
+	if err != nil {
+		return false, err
+	}
+	if err := core.AddTask(injectCtx, task); err != nil {
+		return false, err
+	}
+	lease.Commit(taskID)
+	return true, nil
 }

@@ -167,19 +167,20 @@ func userResponse(user *database.User, namesByID map[uint]string) UserResponse {
 		names = append(names, namesByID[id])
 	}
 	return UserResponse{
-		ID:                 user.ID,
-		ChatID:             user.ChatID,
-		Enabled:            user.Enabled,
-		Silent:             user.Silent,
-		DefaultStorageID:   user.DefaultStorageID,
-		DefaultStorageName: namesByID[user.DefaultStorageID],
-		DefaultDirID:       user.DefaultDirID,
-		ApplyRule:          user.ApplyRule,
-		FilenameStrategy:   user.FilenameStrategy,
-		FilenameTemplate:   user.FilenameTemplate,
-		ConflictStrategy:   user.ConflictStrategy,
-		WatchNotify:        user.WatchNotify,
-		StorageFilter:      UserStorageFilter{StorageIDs: ids, StorageNames: names, Mode: user.StorageFilterMode.Normalize()},
+		ID:                  user.ID,
+		ChatID:              user.ChatID,
+		Enabled:             user.Enabled,
+		Silent:              user.Silent,
+		DefaultStorageID:    user.DefaultStorageID,
+		DefaultStorageName:  namesByID[user.DefaultStorageID],
+		DefaultDirID:        user.DefaultDirID,
+		ApplyRule:           user.ApplyRule,
+		FilenameStrategy:    user.FilenameStrategy,
+		FilenameTemplate:    user.FilenameTemplate,
+		ConflictStrategy:    user.ConflictStrategy,
+		SkipDownloadHistory: user.SkipDownloadHistory,
+		WatchNotify:         user.WatchNotify,
+		StorageFilter:       UserStorageFilter{StorageIDs: ids, StorageNames: names, Mode: user.StorageFilterMode.Normalize()},
 	}
 }
 
@@ -212,6 +213,9 @@ func applyUserPatch(ctx context.Context, user *database.User, patch UserPatch) m
 	}
 	if patch.FilenameTemplate != nil {
 		user.FilenameTemplate = *patch.FilenameTemplate
+	}
+	if patch.SkipDownloadHistory != nil {
+		user.SkipDownloadHistory = *patch.SkipDownloadHistory
 	}
 	if patch.ConflictStrategy != nil {
 		user.ConflictStrategy = *patch.ConflictStrategy

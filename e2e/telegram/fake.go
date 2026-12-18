@@ -15,16 +15,18 @@ import (
 
 // SentMessage records a message produced by messages.sendMessage/sendMedia.
 type SentMessage struct {
-	Peer tg.PeerClass
-	Text string
-	ID   int
+	Markup tg.ReplyMarkupClass
+	Peer   tg.PeerClass
+	Text   string
+	ID     int
 }
 
 // Edit records a messages.editMessage request.
 type Edit struct {
-	Peer tg.PeerClass
-	ID   int
-	Text string
+	Markup tg.ReplyMarkupClass
+	Peer   tg.PeerClass
+	ID     int
+	Text   string
 }
 
 // Callback records a messages.setBotCallbackAnswer request.
@@ -36,7 +38,8 @@ type Callback struct {
 // Server is an in-memory Telegram RPC responder. It implements tg.Invoker, so
 // the real gotd client, sender and downloader code run against it unchanged.
 type Server struct {
-	mu sync.Mutex
+	mu           sync.Mutex
+	downloadGate <-chan struct{}
 
 	self       *tg.User
 	messages   map[int]*tg.Message
@@ -203,7 +206,25 @@ func (s *Server) partsLocked(fileID int64) []byte {
 }
 
 // Invoke implements tg.Invoker.
-func (s *Server) Invoke(_ context.Context, input bin.Encoder, output bin.Decoder) error {
+func (s *Server) SetDownloadGate(gate <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.downloadGate = gate
+}
+
+func (s *Server) Invoke(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+	if _, ok := input.(*tg.UploadGetFileRequest); ok {
+		s.mu.Lock()
+		gate := s.downloadGate
+		s.mu.Unlock()
+		if gate != nil {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-gate:
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch request := input.(type) {
@@ -212,7 +233,7 @@ func (s *Server) Invoke(_ context.Context, input bin.Encoder, output bin.Decoder
 		if reply, ok := request.ReplyTo.(*tg.InputReplyToMessage); ok && reply.ReplyToMsgID != 0 {
 			message.SetReplyTo(&tg.MessageReplyHeader{ReplyToMsgID: reply.ReplyToMsgID})
 		}
-		s.sent = append(s.sent, SentMessage{Peer: message.PeerID, Text: message.Message, ID: message.ID})
+		s.sent = append(s.sent, SentMessage{Peer: message.PeerID, Text: message.Message, ID: message.ID, Markup: request.ReplyMarkup})
 		return setUpdates(output, message, false, s.chatEntitiesLocked())
 	case *tg.MessagesEditMessageRequest:
 		peer := peerFromInput(request.Peer)
@@ -230,7 +251,7 @@ func (s *Server) Invoke(_ context.Context, input bin.Encoder, output bin.Decoder
 			message.Entities = request.Entities
 		}
 		s.messages[request.ID] = &message
-		s.edits = append(s.edits, Edit{Peer: message.PeerID, ID: message.ID, Text: message.Message})
+		s.edits = append(s.edits, Edit{Peer: message.PeerID, ID: message.ID, Text: message.Message, Markup: request.ReplyMarkup})
 		updateMessage := message
 		return setUpdates(output, &updateMessage, true, s.chatEntitiesLocked())
 	case *tg.MessagesSetBotCallbackAnswerRequest:

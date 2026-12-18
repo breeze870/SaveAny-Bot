@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/duke-git/lancet/v2/retry"
 	"github.com/krau/SaveAny-Bot/common/tdler"
+	"github.com/krau/SaveAny-Bot/common/tgdedup"
 	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
 	"github.com/krau/SaveAny-Bot/common/utils/ioutil"
 	"github.com/krau/SaveAny-Bot/config"
@@ -97,6 +98,7 @@ func (t *Task) Execute(ctx context.Context) (err error) {
 	if err := core.MarkTaskElementDone(ctx, t.ID, t.ElementID); err != nil {
 		return fmt.Errorf("failed to persist task completion: %w", err)
 	}
+	tgdedup.Published(ctx, t.Storage, savedPath, t.File)
 	t.saveMetadataSidecar(ctx, savedPath)
 	if err := os.Remove(t.localPath); err != nil {
 		logger.Errorf("Failed to remove cache file: %v", err)

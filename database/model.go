@@ -22,6 +22,7 @@ type User struct {
 	FilenameStrategy     string
 	FilenameTemplate     string
 	ConflictStrategy     string
+	SkipDownloadHistory  bool               `gorm:"not null;default:false"`
 	Enabled              bool               `gorm:"not null;default:true"`
 	StorageFilterIDsJSON string             `gorm:"column:storage_filter_ids;type:text"` // JSON array of storage IDs
 	StorageFilterMode    storagefilter.Mode `gorm:"size:16;not null;default:blacklist"`  // blacklist or whitelist

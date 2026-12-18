@@ -39,6 +39,7 @@ export const zhHans = {
       storageFilterMode: '过滤模式',
       filenameStrategy: '文件名策略',
       conflictStrategy: '重名策略',
+      skipDownloadHistory: '已下载过的文件不再下载',
       filenameTemplate: '文件名模板',
     },
     filenameStrategy: {
@@ -108,6 +109,7 @@ export const en = {
       storageFilterMode: 'Filter mode',
       filenameStrategy: 'Filename strategy',
       conflictStrategy: 'Conflict strategy',
+      skipDownloadHistory: 'Skip previously downloaded files',
       filenameTemplate: 'Filename template',
     },
     filenameStrategy: {

@@ -9,6 +9,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/conflictutil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
+	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/shortcut"
 	"github.com/krau/SaveAny-Bot/common/i18n"
 	"github.com/krau/SaveAny-Bot/common/i18n/i18nk"
 	"github.com/krau/SaveAny-Bot/config"
@@ -70,6 +71,8 @@ func handleConfigCallback(ctx *ext.Context, update *ext.Update) error {
 		return handleConfigMenuCallback(ctx, update)
 	case "fnamest":
 		return handleConfigFnameSTCallback(ctx, update)
+	case "history":
+		return handleHistoryConfig(ctx, update, args)
 	case "conflictst":
 		return handleConfigConflictSTCallback(ctx, update)
 	case "silent":
@@ -254,6 +257,12 @@ func handleConfigConflictSTCallback(ctx *ext.Context, update *ext.Update) error 
 	}
 	inlineKeyboard := &tg.ReplyInlineMarkup{Rows: rows}
 	currentSt := conflictutil.EffectiveStrategy(user)
+	if user.ConflictStrategy == tcbdata.ConflictStrategySkip {
+		inlineKeyboard.Rows = append(inlineKeyboard.Rows, tg.KeyboardInlineButtonRow{Buttons: []tg.KeyboardInlineButton{
+			markup.Callback(historySwitchText(user.SkipDownloadHistory), fmt.Appendf(nil, "%s history %t", tcbdata.TypeConfig, !user.SkipDownloadHistory)),
+		}})
+	}
+
 	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{
 		ID: update.CallbackQuery.GetMsgID(),
 		Message: i18n.T(i18nk.BotMsgConfigPromptSelectConflictStrategy, map[string]any{
@@ -294,5 +303,32 @@ func handleTemplateCmd(ctx *ext.Context, update *ext.Update) error {
 		return err
 	}
 	ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgConfigInfoTemplateUpdated, nil)), nil)
+	return dispatcher.EndGroups
+}
+
+func historySwitchText(on bool) string {
+	if on {
+		return shortcut.HistoryText("已下载过的文件不再下载：开", "Skip previously downloaded files: On")
+	}
+	return shortcut.HistoryText("已下载过的文件不再下载：关", "Skip previously downloaded files: Off")
+}
+
+func handleHistoryConfig(ctx *ext.Context, update *ext.Update, args []string) error {
+	if len(args) != 3 || (args[2] != "true" && args[2] != "false") {
+		return dispatcher.EndGroups
+	}
+	user, err := database.GetUserByChatID(ctx, update.CallbackQuery.GetUserID())
+	if err != nil {
+		return err
+	}
+	if conflictutil.EffectiveStrategy(user) != tcbdata.ConflictStrategySkip {
+		ctx.AnswerCallback(msgelem.AlertCallbackAnswer(update.CallbackQuery.GetQueryID(), shortcut.HistoryText("请先选择「始终跳过」。", "Select Always skip first.")))
+		return dispatcher.EndGroups
+	}
+	if err := database.SetSkipDownloadHistory(ctx, user.ID, args[2] == "true"); err != nil {
+		return err
+	}
+	label := historySwitchText(args[2] == "true")
+	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{ID: update.CallbackQuery.GetMsgID(), Message: configMenuText(label), ReplyMarkup: configMenuMarkup()})
 	return dispatcher.EndGroups
 }

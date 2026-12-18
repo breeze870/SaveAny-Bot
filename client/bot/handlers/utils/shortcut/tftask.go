@@ -13,6 +13,7 @@ import (
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/ruleutil"
 	"github.com/krau/SaveAny-Bot/common/i18n"
 	"github.com/krau/SaveAny-Bot/common/i18n/i18nk"
+	"github.com/krau/SaveAny-Bot/common/tgdedup"
 	"github.com/krau/SaveAny-Bot/common/utils/tgutil"
 	"github.com/krau/SaveAny-Bot/config"
 	"github.com/krau/SaveAny-Bot/core"
@@ -67,8 +68,31 @@ func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor
 	}
 startCreateTask:
 	storagePath := path.Join(dirPath, file.Name())
+	var lease *tgdedup.Lease
+	defer func() { lease.Abort() }()
 	if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
-		exists, err := stor.Exists(ctx, storagePath)
+		var exists bool
+		var err error
+		if strategy == tcbdata.ConflictStrategySkip {
+			var reason tgdedup.Reason
+			lease, reason, err = tgdedup.Check(ctx, stor, storagePath, file, user.SkipDownloadHistory)
+			if err == nil && reason == tgdedup.PreviouslySaved {
+				msg, buttons := historyNotice(userID, chatID, stor, storagePath, file)
+				reply := &tg.MessagesEditMessageRequest{ID: trackMsgID, Message: msg}
+				if buttons != nil {
+					reply.ReplyMarkup = buttons
+				}
+				ctx.EditMessage(chatID, reply)
+				return dispatcher.EndGroups
+			}
+			if err == nil && reason == tgdedup.InProgress && user.SkipDownloadHistory {
+				ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{ID: trackMsgID, Message: HistoryText("该媒体已在队列中。", "This media is already queued.")})
+				return dispatcher.EndGroups
+			}
+			exists = reason != tgdedup.Allow
+		} else {
+			exists, err = stor.Exists(ctx, storagePath)
+		}
 		if err != nil {
 			return fmt.Errorf("failed to check storage path %s: %w", storagePath, err)
 		}
@@ -115,6 +139,7 @@ startCreateTask:
 		})
 		return dispatcher.EndGroups
 	}
+	lease.Commit(taskid)
 	text, entities := msgelem.BuildTaskAddedEntities(ctx, file.Name(), core.GetLength(injectCtx))
 	ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
 		ID:       trackMsgID,
@@ -159,6 +184,31 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 		return storname, dirP
 	}
 
+	var leases []*tgdedup.Lease
+	defer func() {
+		for _, lease := range leases {
+			lease.Abort()
+		}
+	}()
+	type historyItem struct {
+		st     storage.Storage
+		target string
+		file   tfile.TGFileMessage
+	}
+	var historyItems []historyItem
+	checkConflict := func(st storage.Storage, target string, file tfile.TGFileMessage) (bool, error) {
+		if strategy == tcbdata.ConflictStrategyAsk {
+			return st.Exists(ctx, target)
+		}
+		lease, reason, err := tgdedup.Check(ctx, st, target, file, user.SkipDownloadHistory)
+		if err == nil && reason == tgdedup.PreviouslySaved {
+			historyItems = append(historyItems, historyItem{st, target, file})
+		}
+		if lease != nil {
+			leases = append(leases, lease)
+		}
+		return reason != tgdedup.Allow, err
+	}
 	skipped := make([]string, 0)
 	conflicts := make([]string, 0)
 	elems := make([]batchtfile.TaskElement, 0, len(files))
@@ -187,7 +237,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 		if !matchedDirPath.NeedNewForAlbum() {
 			storPath := path.Join(matchedDirPath.String(), file.Name())
 			if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
-				exists, err := fileStor.Exists(ctx, storPath)
+				exists, err := checkConflict(fileStor, storPath, file)
 				if err != nil {
 					return fmt.Errorf("failed to check storage path %s: %w", storPath, err)
 				}
@@ -237,7 +287,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 			af := afiles[0]
 			storPath := path.Join(af.dirPath, af.file.Name())
 			if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
-				exists, err := af.storage.Exists(ctx, storPath)
+				exists, err := checkConflict(af.storage, storPath, af.file)
 				if err != nil {
 					return fmt.Errorf("failed to check storage path %s: %w", storPath, err)
 				}
@@ -271,7 +321,7 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 		for _, af := range afiles {
 			afstorPath := path.Join(af.dirPath, albumDir, af.file.Name())
 			if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
-				exists, err := albumStor.Exists(ctx, afstorPath)
+				exists, err := checkConflict(albumStor, afstorPath, af.file)
 				if err != nil {
 					return fmt.Errorf("failed to check storage path %s: %w", afstorPath, err)
 				}
@@ -303,6 +353,17 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 		return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, files, true, conflicts, trackMsgID)
 	}
 
+	for _, item := range historyItems {
+		title, buttons := historyNotice(userID, chatID, item.st, item.target, item.file)
+		reply := &tg.MessagesSendMessageRequest{Message: title}
+		if buttons != nil {
+			reply.ReplyMarkup = buttons
+		}
+		if _, err := ctx.SendMessage(chatID, reply); err != nil {
+			logger.Warnf("Send history notice: %v", err)
+		}
+	}
+
 	injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
 	if strategy == tcbdata.ConflictStrategyOverwrite {
 		injectCtx = storage.WithOverwrite(injectCtx)
@@ -328,6 +389,9 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 			}),
 		})
 		return dispatcher.EndGroups
+	}
+	for _, lease := range leases {
+		lease.Commit(taskid)
 	}
 	ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
 		ID:          trackMsgID,

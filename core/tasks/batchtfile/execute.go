@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/duke-git/lancet/v2/retry"
 	"github.com/krau/SaveAny-Bot/common/tdler"
+	"github.com/krau/SaveAny-Bot/common/tgdedup"
 	"github.com/krau/SaveAny-Bot/common/utils/fsutil"
 	"github.com/krau/SaveAny-Bot/common/utils/ioutil"
 	"github.com/krau/SaveAny-Bot/config"
@@ -403,6 +404,7 @@ func (t *Task) processElement(ctx context.Context, elem *TaskElement) error {
 			t.notifyStateChange(ctx)
 			return fmt.Errorf("failed to persist element completion: %w", err)
 		}
+		tgdedup.Published(ctx, elem.Storage, savedPath, elem.File)
 		elem.saveMetadataSidecar(ctx, savedPath)
 		t.notifyStateChange(ctx)
 		logger.Info("File downloaded successfully in stream mode")
@@ -492,6 +494,7 @@ func (t *Task) processElement(ctx context.Context, elem *TaskElement) error {
 			t.notifyStateChange(vctx)
 			return fmt.Errorf("failed to persist element completion: %w", err)
 		}
+		tgdedup.Published(vctx, elem.Storage, savedPath, elem.File)
 		elem.saveMetadataSidecar(vctx, savedPath)
 		t.notifyStateChange(vctx)
 		if err := os.Remove(elem.localPath); err != nil {

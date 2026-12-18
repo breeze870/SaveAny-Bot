@@ -186,8 +186,9 @@ func TestUserLifecycle(t *testing.T) {
 	client := sharedClient(t)
 
 	var created struct {
-		ID     uint  `json:"id"`
-		ChatID int64 `json:"chat_id"`
+		ID                  uint  `json:"id"`
+		ChatID              int64 `json:"chat_id"`
+		SkipDownloadHistory bool  `json:"skip_download_history"`
 	}
 	status := client.do(http.MethodPost, "/api/v1/users", map[string]any{
 		"chat_id": 20002, "enabled": true,
@@ -196,6 +197,18 @@ func TestUserLifecycle(t *testing.T) {
 		t.Fatalf("create user = %d %+v", status, created)
 	}
 
+	if created.SkipDownloadHistory {
+		t.Fatal("new users must default to no history-based skipping")
+	}
+	userPath := "/api/v1/users/" + strconv.FormatUint(uint64(created.ID), 10)
+	for _, mode := range []bool{true, false} {
+		var updated struct {
+			SkipDownloadHistory *bool `json:"skip_download_history"`
+		}
+		if status := client.do(http.MethodPut, userPath, map[string]any{"skip_download_history": mode}, true, &updated); status != http.StatusOK || updated.SkipDownloadHistory == nil || *updated.SkipDownloadHistory != mode {
+			t.Fatalf("history switch round trip %t = %d %+v", mode, status, updated)
+		}
+	}
 	if status := client.do(http.MethodPut, "/api/v1/users/"+strconv.FormatUint(uint64(created.ID), 10), map[string]any{"silent": true}, true, nil); status != http.StatusOK {
 		t.Fatalf("update user = %d", status)
 	}

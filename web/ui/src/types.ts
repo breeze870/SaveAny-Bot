@@ -141,6 +141,7 @@ export interface UserItem {
   apply_rule: boolean
   filename_strategy: string
   filename_template: string
+  skip_download_history: boolean
   conflict_strategy: string
   watch_notify: boolean
   storage_filter: UserStorageFilter
@@ -154,6 +155,7 @@ export interface UserPatch {
   apply_rule?: boolean
   filename_strategy?: string
   filename_template?: string
+  skip_download_history?: boolean
   conflict_strategy?: string
   watch_notify?: boolean
   storage_filter?: UserStorageFilter

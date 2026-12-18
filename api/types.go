@@ -177,32 +177,34 @@ type UserStorageFilter struct {
 }
 
 type UserResponse struct {
-	ID                 uint              `json:"id"`
-	ChatID             int64             `json:"chat_id"`
-	Enabled            bool              `json:"enabled"`
-	Silent             bool              `json:"silent"`
-	DefaultStorageID   uint              `json:"default_storage_id"`
-	DefaultStorageName string            `json:"default_storage_name,omitempty"`
-	DefaultDirID       uint              `json:"default_dir_id"`
-	ApplyRule          bool              `json:"apply_rule"`
-	FilenameStrategy   string            `json:"filename_strategy"`
-	FilenameTemplate   string            `json:"filename_template"`
-	ConflictStrategy   string            `json:"conflict_strategy"`
-	WatchNotify        bool              `json:"watch_notify"`
-	StorageFilter      UserStorageFilter `json:"storage_filter"`
+	ID                  uint              `json:"id"`
+	ChatID              int64             `json:"chat_id"`
+	Enabled             bool              `json:"enabled"`
+	Silent              bool              `json:"silent"`
+	DefaultStorageID    uint              `json:"default_storage_id"`
+	DefaultStorageName  string            `json:"default_storage_name,omitempty"`
+	DefaultDirID        uint              `json:"default_dir_id"`
+	ApplyRule           bool              `json:"apply_rule"`
+	FilenameStrategy    string            `json:"filename_strategy"`
+	FilenameTemplate    string            `json:"filename_template"`
+	SkipDownloadHistory bool              `json:"skip_download_history"`
+	ConflictStrategy    string            `json:"conflict_strategy"`
+	WatchNotify         bool              `json:"watch_notify"`
+	StorageFilter       UserStorageFilter `json:"storage_filter"`
 }
 
 type UserPatch struct {
-	Enabled          *bool              `json:"enabled,omitempty"`
-	Silent           *bool              `json:"silent,omitempty"`
-	DefaultStorageID *uint              `json:"default_storage_id,omitempty"`
-	DefaultDirID     *uint              `json:"default_dir_id,omitempty"`
-	ApplyRule        *bool              `json:"apply_rule,omitempty"`
-	FilenameStrategy *string            `json:"filename_strategy,omitempty"`
-	FilenameTemplate *string            `json:"filename_template,omitempty"`
-	ConflictStrategy *string            `json:"conflict_strategy,omitempty"`
-	WatchNotify      *bool              `json:"watch_notify,omitempty"`
-	StorageFilter    *UserStorageFilter `json:"storage_filter,omitempty"`
+	Enabled             *bool              `json:"enabled,omitempty"`
+	Silent              *bool              `json:"silent,omitempty"`
+	DefaultStorageID    *uint              `json:"default_storage_id,omitempty"`
+	DefaultDirID        *uint              `json:"default_dir_id,omitempty"`
+	ApplyRule           *bool              `json:"apply_rule,omitempty"`
+	FilenameStrategy    *string            `json:"filename_strategy,omitempty"`
+	FilenameTemplate    *string            `json:"filename_template,omitempty"`
+	SkipDownloadHistory *bool              `json:"skip_download_history,omitempty"`
+	ConflictStrategy    *string            `json:"conflict_strategy,omitempty"`
+	WatchNotify         *bool              `json:"watch_notify,omitempty"`
+	StorageFilter       *UserStorageFilter `json:"storage_filter,omitempty"`
 }
 
 type WebhookPayload struct {

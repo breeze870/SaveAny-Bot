@@ -40,6 +40,14 @@ func Init(ctx context.Context, path string) {
 	if err := migrate(ctx); err != nil {
 		logger.Fatalf("Database migration failed: %v", err)
 	}
+	if err := db.WithContext(ctx).AutoMigrate(&mediaReceipt{}); err != nil {
+		logger.Fatalf("Private media receipt initialization failed: %v", err)
+	}
+	if m := db.WithContext(ctx).Migrator(); !m.HasColumn(&User{}, "SkipDownloadHistory") {
+		if err := m.AddColumn(&User{}, "SkipDownloadHistory"); err != nil {
+			logger.Fatalf("Private history switch initialization failed: %v", err)
+		}
+	}
 	logger.Info("Database initialized")
 }
 

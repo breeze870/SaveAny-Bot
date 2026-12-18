@@ -73,6 +73,7 @@ func TestFileIDSilentForward(t *testing.T) {
 	if got := count(); got != n+2 {
 		t.Fatalf("same name, different ID: expected two new tasks, got %d", got-n)
 	}
+	privateIdle(t)
 	if err := os.Remove(filepath.Join(harness.LocalPath, name)); err != nil {
 		t.Fatal(err)
 	}

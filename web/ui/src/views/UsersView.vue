@@ -71,6 +71,7 @@ const form = reactive({
   filename_strategy: '',
   filename_template: '',
   conflict_strategy: '',
+  skip_download_history: false,
   mode: 'blacklist',
   storage_ids: [] as number[],
 })
@@ -98,7 +99,7 @@ function openCreate() {
   editing.value = null
   Object.assign(form, {
     chat_id: '', enabled: true, silent: false, default_storage_id: '', default_dir_id: '', apply_rule: false,
-    watch_notify: false, filename_strategy: '', filename_template: '', conflict_strategy: '',
+    watch_notify: false, filename_strategy: '', filename_template: '', conflict_strategy: '', skip_download_history: false,
     mode: 'blacklist', storage_ids: [],
   })
   formOpen.value = true
@@ -118,6 +119,7 @@ async function openEdit(user: UserItem) {
     filename_strategy: user.filename_strategy,
     filename_template: user.filename_template,
     conflict_strategy: user.conflict_strategy,
+    skip_download_history: user.skip_download_history ?? false,
     mode: user.storage_filter.mode || 'blacklist',
     storage_ids: [...(user.storage_filter.storage_ids ?? [])],
   })
@@ -154,6 +156,7 @@ async function save() {
     filename_strategy: form.filename_strategy,
     filename_template: form.filename_template,
     conflict_strategy: form.conflict_strategy,
+    skip_download_history: form.skip_download_history,
     storage_filter: filter,
   }
   try {
@@ -379,6 +382,10 @@ async function remove(user: UserItem) {
                   v-model="form.conflict_strategy"
                   :options="conflictStrategyOptions"
                 />
+                <label v-if="form.conflict_strategy === 'skip'" class="checkbox">
+                  <input v-model="form.skip_download_history" type="checkbox" />
+                  <span>{{ t('users.form.skipDownloadHistory') }}</span>
+                </label>
               </div>
             </div>
             <div class="field" :class="{ 'is-invalid': invalidField === 'user-template' }">

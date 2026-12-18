@@ -52,3 +52,7 @@ func GetUserByID(ctx context.Context, id uint) (*User, error) {
 		Where("id = ?", id).First(&user).Error
 	return &user, err
 }
+
+func SetSkipDownloadHistory(ctx context.Context, id uint, enabled bool) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Update("skip_download_history", enabled).Error
+}
