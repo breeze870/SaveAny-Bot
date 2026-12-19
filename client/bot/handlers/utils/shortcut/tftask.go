@@ -30,12 +30,22 @@ import (
 )
 
 func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor storage.Storage, dirPath string, file tfile.TGFileMessage, trackMsgID int, conflictStrategy ...string) error {
+	prep, _ := ctx.Value(filePrepKey{}).(*filePrep)
+	admitted := false
+	edit := func(req *tg.MessagesEditMessageRequest) {
+		if prep == nil {
+			ctx.EditMessage(chatID, req)
+		} else if admitted || prep.take(false) {
+			prep.edit(req)
+		}
+	}
+
 	logger := log.FromContext(ctx)
 	strategy := selectedConflictStrategy(conflictStrategy)
 	user, err := database.GetUserByChatID(ctx, userID)
 	if err != nil {
 		logger.Errorf("Failed to get user by chat ID: %s", err)
-		ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+		edit(&tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
 			Message: i18n.T(i18nk.BotMsgCommonErrorGetUserWithErrFailed, map[string]any{
 				"Error": err.Error(),
@@ -56,7 +66,7 @@ func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor
 			stor, err = storage.GetStorageByUserIDAndName(ctx, user.ChatID, matchedStorageName.String())
 			if err != nil {
 				logger.Errorf("Failed to get storage by user ID and name: %s", err)
-				ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+				edit(&tg.MessagesEditMessageRequest{
 					ID: trackMsgID,
 					Message: i18n.T(i18nk.BotMsgCommonErrorGetStorageFailed, map[string]any{
 						"Error": err.Error(),
@@ -82,11 +92,11 @@ startCreateTask:
 				if buttons != nil {
 					reply.ReplyMarkup = buttons
 				}
-				ctx.EditMessage(chatID, reply)
+				edit(reply)
 				return dispatcher.EndGroups
 			}
 			if err == nil && reason == tgdedup.InProgress && user.SkipDownloadHistory {
-				ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{ID: trackMsgID, Message: HistoryText("该媒体已在队列中。", "This media is already queued.")})
+				edit(&tg.MessagesEditMessageRequest{ID: trackMsgID, Message: HistoryText("该媒体已在队列中。", "This media is already queued.")})
 				return dispatcher.EndGroups
 			}
 			exists = reason != tgdedup.Allow
@@ -97,10 +107,15 @@ startCreateTask:
 			return fmt.Errorf("failed to check storage path %s: %w", storagePath, err)
 		}
 		if exists && strategy == tcbdata.ConflictStrategyAsk {
-			return promptTGFileConflictStrategy(ctx, chatID, stor.Name(), dirPath, []tfile.TGFileMessage{file}, false, []string{conflictutil.FormatPath(stor.Name(), storagePath)}, trackMsgID)
+			req, err := buildTGFileConflictPrompt(stor.Name(), dirPath, []tfile.TGFileMessage{file}, false, []string{conflictutil.FormatPath(stor.Name(), storagePath)}, trackMsgID)
+			if err != nil {
+				return err
+			}
+			edit(req)
+			return dispatcher.EndGroups
 		}
 		if exists {
-			ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+			edit(&tg.MessagesEditMessageRequest{
 				ID: trackMsgID,
 				Message: i18n.T(i18nk.BotMsgCommonInfoAllConflictFilesSkipped, map[string]any{
 					"Skipped": file.Name(),
@@ -121,7 +136,7 @@ startCreateTask:
 			chatID))
 	if err != nil {
 		logger.Errorf("create task failed: %s", err)
-		ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+		edit(&tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
 			Message: i18n.T(i18nk.BotMsgCommonErrorTaskCreateFailed, map[string]any{
 				"Error": err.Error(),
@@ -129,9 +144,21 @@ startCreateTask:
 		})
 		return dispatcher.EndGroups
 	}
+	if prep != nil {
+		if !prep.take(false) {
+			return dispatcher.EndGroups
+		}
+		admitted = true
+		// The queued download must outlive the short preparation deadline.
+		injectCtx = tgutil.ExtWithContext(prep.base.Context, prep.base)
+		if strategy == tcbdata.ConflictStrategyOverwrite {
+			injectCtx = storage.WithOverwrite(injectCtx)
+		}
+		task.Ctx = injectCtx
+	}
 	if err := core.AddTask(injectCtx, task); err != nil {
 		logger.Errorf("add task failed: %s", err)
-		ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+		edit(&tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
 			Message: i18n.T(i18nk.BotMsgCommonErrorTaskAddFailed, map[string]any{
 				"Error": err.Error(),
@@ -141,7 +168,7 @@ startCreateTask:
 	}
 	lease.Commit(taskid)
 	text, entities := msgelem.BuildTaskAddedEntities(ctx, file.Name(), core.GetLength(injectCtx))
-	ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+	edit(&tg.MessagesEditMessageRequest{
 		ID:       trackMsgID,
 		Message:  text,
 		Entities: entities,
@@ -402,6 +429,15 @@ func CreateAndAddBatchTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64,
 }
 
 func promptTGFileConflictStrategy(ctx *ext.Context, chatID int64, storageName, dirPath string, files []tfile.TGFileMessage, asBatch bool, conflicts []string, trackMsgID int) error {
+	req, err := buildTGFileConflictPrompt(storageName, dirPath, files, asBatch, conflicts, trackMsgID)
+	if err != nil {
+		return err
+	}
+	ctx.EditMessage(chatID, req)
+	return dispatcher.EndGroups
+}
+
+func buildTGFileConflictPrompt(storageName, dirPath string, files []tfile.TGFileMessage, asBatch bool, conflicts []string, trackMsgID int) (*tg.MessagesEditMessageRequest, error) {
 	markup, err := msgelem.BuildConflictStrategyMarkup(tcbdata.Add{
 		TaskType:          tasktype.TaskTypeTgfiles,
 		SelectedStorageID: config.C().GetStorageIDByName(storageName),
@@ -411,14 +447,13 @@ func promptTGFileConflictStrategy(ctx *ext.Context, chatID int64, storageName, d
 		AsBatch:           asBatch,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx.EditMessage(chatID, &tg.MessagesEditMessageRequest{
+	return &tg.MessagesEditMessageRequest{
 		ID:          trackMsgID,
 		Message:     i18n.T(i18nk.BotMsgCommonPromptSelectConflictStrategy, map[string]any{"Files": conflictutil.FormatPaths(conflicts)}),
 		ReplyMarkup: markup,
-	})
-	return dispatcher.EndGroups
+	}, nil
 }
 
 func selectedConflictStrategy(strategies []string) string {

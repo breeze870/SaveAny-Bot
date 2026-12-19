@@ -2,15 +2,14 @@ package handlers
 
 import (
 	"github.com/charmbracelet/log"
+	"github.com/gotd/td/tg"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/dirutil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/mediautil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/shortcut"
-	"github.com/krau/SaveAny-Bot/common/i18n"
-	"github.com/krau/SaveAny-Bot/common/i18n/i18nk"
 	"github.com/krau/SaveAny-Bot/database"
+	"github.com/krau/SaveAny-Bot/pkg/tfile"
 	"github.com/krau/SaveAny-Bot/storage"
-	"github.com/krau/mygotg/dispatcher"
 	"github.com/krau/mygotg/ext"
 )
 
@@ -28,22 +27,9 @@ func handleMediaMessage(ctx *ext.Context, update *ext.Update) error {
 		return err
 	}
 	tfOpts := mediautil.TfileOptions(ctx, userDB, message)
-	msg, file, err := shortcut.GetFileFromMessageWithReply(ctx, update, message, tfOpts...)
-	if err != nil {
-		return err
-	}
-
-	stors := storage.GetUserStorages(ctx, userId)
-	req, err := msgelem.BuildAddOneSelectStorageMessage(ctx, stors, file, msg.ID)
-	if err != nil {
-		logger.Errorf("Failed to build storage selection message: %s", err)
-		ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorBuildStorageSelectMessageFailed, map[string]any{
-			"Error": err.Error(),
-		})), nil)
-		return dispatcher.EndGroups
-	}
-	ctx.EditMessage(update.EffectiveChat().GetID(), req)
-	return dispatcher.EndGroups
+	return shortcut.PrepareFileFromMessage(ctx, update, message, func(prep *ext.Context, file tfile.TGFileMessage, msgID int) (*tg.MessagesEditMessageRequest, error) {
+		return msgelem.BuildAddOneSelectStorageMessage(prep, storage.GetUserStorages(prep, userId), file, msgID)
+	}, tfOpts...)
 }
 
 func handleSilentSaveMedia(ctx *ext.Context, update *ext.Update) error {
@@ -61,9 +47,7 @@ func handleSilentSaveMedia(ctx *ext.Context, update *ext.Update) error {
 		return err
 	}
 	tfOpts := mediautil.TfileOptions(ctx, userDB, message)
-	msg, file, err := shortcut.GetFileFromMessageWithReply(ctx, update, message, tfOpts...)
-	if err != nil {
-		return err
-	}
-	return shortcut.CreateAndAddTGFileTaskWithEdit(ctx, userID, chatID(update), stor, dirutil.PathFromContext(ctx), file, msg.ID)
+	return shortcut.PrepareFileFromMessage(ctx, update, message, func(prep *ext.Context, file tfile.TGFileMessage, msgID int) (*tg.MessagesEditMessageRequest, error) {
+		return nil, shortcut.CreateAndAddTGFileTaskWithEdit(prep, userID, chatID(update), stor, dirutil.PathFromContext(prep), file, msgID)
+	}, tfOpts...)
 }

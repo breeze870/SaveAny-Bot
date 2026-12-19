@@ -27,7 +27,6 @@ import (
 )
 
 func handleSaveCmd(ctx *ext.Context, update *ext.Update) error {
-	logger := log.FromContext(ctx)
 	args := strings.Split(update.EffectiveMessage.Text, " ")
 	if len(args) >= 3 {
 		return handleBatchSave(ctx, update, args[1:])
@@ -45,20 +44,9 @@ func handleSaveCmd(ctx *ext.Context, update *ext.Update) error {
 	if len(args) > 1 {
 		opts = append(opts, tfile.WithName(strings.Join(args[1:], " ")))
 	}
-	msg, file, err := shortcut.GetFileFromMessageWithReply(ctx, update, replyTo.Message, opts...)
-	if err != nil {
-		return err
-	}
-	userId := responsibleUserID(update)
-	stors := storage.GetUserStorages(ctx, userId)
-	req, err := msgelem.BuildAddOneSelectStorageMessage(ctx, stors, file, msg.ID)
-	if err != nil {
-		logger.Errorf("Failed to build storage selection message: %s", err)
-		ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorBuildStorageSelectMessageFailed, map[string]any{"Error": err.Error()})), nil)
-		return dispatcher.EndGroups
-	}
-	ctx.EditMessage(update.EffectiveChat().GetID(), req)
-	return dispatcher.EndGroups
+	return shortcut.PrepareFileFromMessage(ctx, update, replyTo.Message, func(prep *ext.Context, file tfile.TGFileMessage, msgID int) (*tg.MessagesEditMessageRequest, error) {
+		return msgelem.BuildAddOneSelectStorageMessage(prep, storage.GetUserStorages(prep, responsibleUserID(update)), file, msgID)
+	}, opts...)
 }
 
 func handleSilentSaveReplied(ctx *ext.Context, update *ext.Update) error {
@@ -80,11 +68,9 @@ func handleSilentSaveReplied(ctx *ext.Context, update *ext.Update) error {
 	if len(args) > 1 {
 		opts = append(opts, tfile.WithName(strings.Join(args[1:], " ")))
 	}
-	msg, file, err := shortcut.GetFileFromMessageWithReply(ctx, update, replyTo.Message, opts...)
-	if err != nil {
-		return err
-	}
-	return shortcut.CreateAndAddTGFileTaskWithEdit(ctx, responsibleUserID(update), chatID(update), stor, dirutil.PathFromContext(ctx), file, msg.GetID())
+	return shortcut.PrepareFileFromMessage(ctx, update, replyTo.Message, func(prep *ext.Context, file tfile.TGFileMessage, msgID int) (*tg.MessagesEditMessageRequest, error) {
+		return nil, shortcut.CreateAndAddTGFileTaskWithEdit(prep, responsibleUserID(update), chatID(update), stor, dirutil.PathFromContext(prep), file, msgID)
+	}, opts...)
 }
 
 func handleBatchSave(ctx *ext.Context, update *ext.Update, args []string) error {

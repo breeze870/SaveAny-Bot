@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,8 +39,9 @@ type Callback struct {
 // Server is an in-memory Telegram RPC responder. It implements tg.Invoker, so
 // the real gotd client, sender and downloader code run against it unchanged.
 type Server struct {
-	mu           sync.Mutex
-	downloadGate <-chan struct{}
+	mu                   sync.Mutex
+	downloadGate         <-chan struct{}
+	filePrepEditFailures int
 
 	self       *tg.User
 	messages   map[int]*tg.Message
@@ -136,6 +138,12 @@ func (s *Server) Sent() []SentMessage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]SentMessage(nil), s.sent...)
+}
+
+func (s *Server) FailNextPrepEdit() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.filePrepEditFailures++
 }
 
 func (s *Server) Edits() []Edit {
@@ -236,6 +244,10 @@ func (s *Server) Invoke(ctx context.Context, input bin.Encoder, output bin.Decod
 		s.sent = append(s.sent, SentMessage{Peer: message.PeerID, Text: message.Message, ID: message.ID, Markup: request.ReplyMarkup})
 		return setUpdates(output, message, false, s.chatEntitiesLocked())
 	case *tg.MessagesEditMessageRequest:
+		if s.filePrepEditFailures > 0 && strings.Contains(request.Message, "forced storage failure") {
+			s.filePrepEditFailures--
+			return fmt.Errorf("simulated Telegram edit failure")
+		}
 		peer := peerFromInput(request.Peer)
 		stored := s.messages[request.ID]
 		var message tg.Message

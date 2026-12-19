@@ -73,6 +73,7 @@ func Register(disp dispatcher.Dispatcher) {
 		}
 		return dispatcher.ContinueGroups
 	}))
+	disp.AddHandler(handlers.NewCallbackQuery(filters.CallbackQuery.Prefix(shortcut.FilePrepCallback+" "), withPermission(shortcut.HandleFilePrepCancel)))
 	disp.AddHandler(handlers.NewCallbackQuery(filters.CallbackQuery.Prefix("update"), withPermission(handleUpdateCallback)))
 	disp.AddHandler(handlers.NewCallbackQuery(filters.CallbackQuery.Prefix(tcbdata.TypeAdd), withPermission(handleAddCallback)))
 	disp.AddHandler(handlers.NewCallbackQuery(filters.CallbackQuery.Prefix(shortcut.HistoryCallback+" "), withPermission(func(ctx *ext.Context, u *ext.Update) error { return shortcut.HandleHistoryRetry(ctx, u, chatID(u)) })))

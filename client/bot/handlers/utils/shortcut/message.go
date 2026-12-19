@@ -27,34 +27,6 @@ import (
 	"github.com/krau/mygotg/types"
 )
 
-func GetFileFromMessageWithReply(ctx *ext.Context, update *ext.Update, message *tg.Message, tfileopts ...tfile.TGFileOption) (replied *types.Message,
-	file tfile.TGFileMessage, err error,
-) {
-	logger := log.FromContext(ctx)
-	media := message.Media
-	if !mediautil.IsSupported(media) {
-		return nil, nil, dispatcher.ContinueGroups
-	}
-	if !mediafilter.Allowed(media) {
-		return nil, nil, dispatcher.EndGroups
-	}
-
-	replied, err = ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonInfoFetchingFileInfo, nil)), nil)
-	if err != nil {
-		logger.Errorf("Failed to reply: %s", err)
-		return nil, nil, dispatcher.EndGroups
-	}
-	file, err = tfile.FromMediaMessage(media, ctx.Raw, message, tfileopts...)
-	if err != nil {
-		logger.Errorf("Failed to get file from media: %s", err)
-		ctx.Reply(update, ext.ReplyTextString(i18n.T(i18nk.BotMsgCommonErrorGetFileFailed, map[string]any{
-			"Error": err.Error(),
-		})), nil)
-		return nil, nil, dispatcher.EndGroups
-	}
-	return replied, file, nil
-}
-
 type EditMessageFunc func(text string, markup tg.ReplyMarkupClass)
 
 func GetFilesFromUpdateLinkMessageWithReplyEdit(ctx *ext.Context, update *ext.Update) (replied *types.Message, files []tfile.TGFileMessage, editReplied EditMessageFunc, err error) {

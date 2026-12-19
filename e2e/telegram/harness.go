@@ -210,8 +210,33 @@ func (h *Harness) CommandUpdate(command *tg.Message, replyTo *tg.Message) *ext.U
 	return update
 }
 
+// Dispatch waits for the asynchronous single-file status, retaining the
+// existing test helper's "handler finished" contract. Cancellation tests
+// dispatch directly to observe the pending state.
 func (h *Harness) Dispatch(update *ext.Update) error {
-	return h.Dispatcher.Dispatch(h.Ext, update)
+	before := len(h.Server.Sent())
+	if err := h.Dispatcher.Dispatch(h.Ext, update); err != nil {
+		return err
+	}
+	sent := h.Server.Sent()
+	for _, m := range sent[min(before, len(sent)):] {
+		if filePrepPayload(m.Markup) == nil {
+			continue
+		}
+		limit := time.Now().Add(5 * time.Second)
+		for {
+			for _, edit := range h.Server.Edits() {
+				if edit.ID == m.ID {
+					return nil
+				}
+			}
+			if time.Now().After(limit) {
+				return fmt.Errorf("file preparation %d never produced a result", m.ID)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	return nil
 }
 
 func (h *Harness) UserPeer(id int64) *tg.PeerUser {
