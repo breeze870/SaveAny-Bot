@@ -7,6 +7,7 @@ import (
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/mediautil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/shortcut"
+	"github.com/krau/SaveAny-Bot/common/diaglog"
 	"github.com/krau/SaveAny-Bot/database"
 	"github.com/krau/SaveAny-Bot/pkg/tfile"
 	"github.com/krau/SaveAny-Bot/storage"
@@ -28,6 +29,7 @@ func handleMediaMessage(ctx *ext.Context, update *ext.Update) error {
 	}
 	tfOpts := mediautil.TfileOptions(ctx, userDB, message)
 	return shortcut.PrepareFileFromMessage(ctx, update, message, func(prep *ext.Context, file tfile.TGFileMessage, msgID int) (*tg.MessagesEditMessageRequest, error) {
+		shortcut.MarkFilePrepStage(prep, diaglog.Choose)
 		return msgelem.BuildAddOneSelectStorageMessage(prep, storage.GetUserStorages(prep, userId), file, msgID)
 	}, tfOpts...)
 }

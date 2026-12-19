@@ -1,5 +1,14 @@
 export const zhHans = {
   system: {
+    logs: {
+      open: '查看日志', close: '关闭日志', title: '获取文件日志',
+      note: '只记录单个 Telegram 文件的获取过程。保留最近 24 小时、最多 {n} 条；服务重启清空。这里不显示容器完整日志。',
+      refresh: '刷新日志', live: '每 5 秒刷新', all: '全部', errors: '仅异常', empty: '没有符合条件的记录',
+      time: '时间', stage: '步骤', event: '状态', reason: '原因', elapsed: '耗时', trace: '请求编号',
+      stages: { telegram_status: '更新 Telegram 提示', file_info: '读取文件信息', storage_menu: '加载存储选项', storage_route: '查找目标存储', storage_check: '检查目标文件和去重', queue: '加入下载队列' },
+      events: { running: '处理中', completed: '处理完成', queued: '已入队', canceled: '已取消', timeout: '已超时', failed: '失败', warning: '警告' },
+      reasons: { timeout: '等待超时', permission: '权限不足', connection: '连接失败', not_found: '资源不存在', other: '具体原因未识别，详见容器日志', edit_failed: 'Telegram 状态更新失败' },
+    },
     restart: '重启进程',
     update: {
       title: '版本更新',
@@ -58,6 +67,15 @@ export const zhHans = {
 
 export const en = {
   system: {
+    logs: {
+      open: 'View logs', close: 'Close logs', title: 'File preparation logs',
+      note: 'Logs cover individual Telegram files only. Up to {n} entries from the last 24 hours; cleared on restart. This is not the full container log.',
+      refresh: 'Refresh logs', live: 'Refreshes every 5 seconds', all: 'All', errors: 'Problems only', empty: 'No matching entries',
+      time: 'Time', stage: 'Step', event: 'Status', reason: 'Reason', elapsed: 'Elapsed', trace: 'Request ID',
+      stages: { telegram_status: 'Update Telegram status', file_info: 'Read file information', storage_menu: 'Load storage options', storage_route: 'Find destination storage', storage_check: 'Check destination and duplicates', queue: 'Add to download queue' },
+      events: { running: 'In progress', completed: 'Completed', queued: 'Queued', canceled: 'Cancelled', timeout: 'Timed out', failed: 'Failed', warning: 'Warning' },
+      reasons: { timeout: 'Timed out', permission: 'Permission denied', connection: 'Connection failed', not_found: 'Resource not found', other: 'Unknown reason; check the container log', edit_failed: 'Could not update Telegram status' },
+    },
     restart: 'Restart process',
     update: {
       title: 'Version update',

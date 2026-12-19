@@ -5,6 +5,7 @@ import { ApiError, errorMessage, systemApi } from '../api'
 import AppIcon from '../components/AppIcon.vue'
 import LoadingButton from '../components/LoadingButton.vue'
 import PageHeader from '../components/PageHeader.vue'
+import SystemLogs from '../components/SystemLogs.vue'
 import { useConfirmStore } from '../stores/confirm'
 import { useToastStore } from '../stores/toasts'
 import { formatUptime } from '../utils'
@@ -20,6 +21,7 @@ const updateInfo = ref<UpdateInfo | null>(null)
 const checking = ref(false)
 const updating = ref(false)
 const host = window.location.host
+const showLogs = ref(false)
 
 async function load() {
   try {
@@ -116,6 +118,9 @@ async function restart(force = false) {
   <div class="stack">
     <PageHeader :title="t('nav.system')">
       <template #actions>
+        <button class="btn small" type="button" :aria-expanded="showLogs" aria-controls="system-logs" @click="showLogs = !showLogs">
+          {{ showLogs ? t('system.logs.close') : t('system.logs.open') }}
+        </button>
         <button class="btn small" type="button" @click="load">
           <AppIcon name="refresh" :size="15" />
           {{ t('common.actions.refresh') }}
@@ -126,6 +131,8 @@ async function restart(force = false) {
         </LoadingButton>
       </template>
     </PageHeader>
+
+    <SystemLogs v-if="showLogs" />
 
     <div v-if="info" class="process-panel">
       <div>

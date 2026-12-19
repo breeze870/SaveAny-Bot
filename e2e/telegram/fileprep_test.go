@@ -12,6 +12,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/shortcut"
+	"github.com/krau/SaveAny-Bot/common/diaglog"
 	"github.com/krau/SaveAny-Bot/storage"
 	"github.com/krau/mygotg/ext"
 )
@@ -139,6 +140,17 @@ func TestFilePreparationCancelAndTimeout(t *testing.T) {
 		t.Fatal("cancelled preparation created a task")
 	}
 
+	assertEvent := func(stage diaglog.Stage, event diaglog.Event, reason diaglog.Reason) {
+		t.Helper()
+		for _, row := range diaglog.Recent() {
+			if row.Stage == stage && row.Event == event && row.Reason == reason {
+				return
+			}
+		}
+		t.Fatalf("diagnostic not recorded: %s %s %s", stage, event, reason)
+	}
+	assertEvent(diaglog.Probe, diaglog.Canceled, "")
+
 	// Resend the same original to certify that cancellation released its dedup lease.
 	// Wait for the storage check's error to unwind the previous worker, then
 	// block the second attempt and observe the real production deadline.
@@ -170,6 +182,7 @@ func TestFilePreparationCancelAndTimeout(t *testing.T) {
 	if !strings.Contains(e.Text, "超时") || filePrepPayload(e.Markup) != nil {
 		t.Fatalf("bad timeout status: %+v", e)
 	}
+	assertEvent(diaglog.Probe, diaglog.TimedOut, diaglog.Timeout)
 	if privateCount(t) != n+1 {
 		t.Fatal("timed-out preparation entered task history")
 	}
@@ -180,6 +193,7 @@ func TestFilePreparationCancelAndTimeout(t *testing.T) {
 	if !strings.Contains(e.Text, "forced storage failure") || filePrepPayload(e.Markup) != nil {
 		t.Fatalf("bad storage failure status: %+v", e)
 	}
+	assertEvent(diaglog.Probe, diaglog.Failed, diaglog.Other)
 }
 
 func fmtPrepName(id int64, name string) string { return fmt.Sprintf("%d_%s", id, name) }

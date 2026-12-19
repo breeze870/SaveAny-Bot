@@ -15,6 +15,7 @@ import type {
   StorageRecord,
   StorageTestResult,
   SystemInfo,
+  SystemLogResponse,
   TaskCreated,
   TaskItem,
   TaskListResponse,
@@ -477,6 +478,9 @@ export const uploadsApi = {
 }
 
 export const systemApi = {
+  logs() {
+    return request<SystemLogResponse>('/system/logs')
+  },
   info() {
     return request<SystemInfo>('/system/info')
   },

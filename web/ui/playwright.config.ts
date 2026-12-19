@@ -30,6 +30,7 @@ export default defineConfig({
   use: {
     baseURL,
     locale: 'en-US',
+    launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
     viewport: { width: 1280, height: 900 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

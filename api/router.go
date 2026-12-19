@@ -95,6 +95,7 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/media-metadata", s.mediaMetadata)
 
 	mux.HandleFunc("GET /api/v1/system/info", s.systemInfo)
+	mux.HandleFunc("GET /api/v1/system/logs", s.systemLogs)
 	mux.HandleFunc("POST /api/v1/system/restart", s.restartSystem)
 	mux.HandleFunc("GET /api/v1/system/update", s.getUpdateInfo)
 	mux.HandleFunc("POST /api/v1/system/update", s.applyUpdate)

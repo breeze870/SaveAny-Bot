@@ -11,6 +11,7 @@ import (
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/mediautil"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/msgelem"
 	"github.com/krau/SaveAny-Bot/client/bot/handlers/utils/ruleutil"
+	"github.com/krau/SaveAny-Bot/common/diaglog"
 	"github.com/krau/SaveAny-Bot/common/i18n"
 	"github.com/krau/SaveAny-Bot/common/i18n/i18nk"
 	"github.com/krau/SaveAny-Bot/common/tgdedup"
@@ -32,20 +33,26 @@ import (
 func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor storage.Storage, dirPath string, file tfile.TGFileMessage, trackMsgID int, conflictStrategy ...string) error {
 	prep, _ := ctx.Value(filePrepKey{}).(*filePrep)
 	admitted := false
-	edit := func(req *tg.MessagesEditMessageRequest) {
+	editAs := func(req *tg.MessagesEditMessageRequest, event diaglog.Event, reason diaglog.Reason) {
 		if prep == nil {
 			ctx.EditMessage(chatID, req)
-		} else if admitted || prep.take(false) {
+		} else if admitted || prep.take(false, event, reason) {
 			prep.edit(req)
 		}
 	}
 
+	edit := func(req *tg.MessagesEditMessageRequest) { editAs(req, diaglog.Completed, "") }
+	fail := func(err error, req *tg.MessagesEditMessageRequest) {
+		editAs(req, diaglog.Failed, diaglog.Classify(err))
+	}
+
+	MarkFilePrepStage(ctx, diaglog.Route)
 	logger := log.FromContext(ctx)
 	strategy := selectedConflictStrategy(conflictStrategy)
 	user, err := database.GetUserByChatID(ctx, userID)
 	if err != nil {
 		logger.Errorf("Failed to get user by chat ID: %s", err)
-		edit(&tg.MessagesEditMessageRequest{
+		fail(err, &tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
 			Message: i18n.T(i18nk.BotMsgCommonErrorGetUserWithErrFailed, map[string]any{
 				"Error": err.Error(),
@@ -66,7 +73,7 @@ func CreateAndAddTGFileTaskWithEdit(ctx *ext.Context, userID, chatID int64, stor
 			stor, err = storage.GetStorageByUserIDAndName(ctx, user.ChatID, matchedStorageName.String())
 			if err != nil {
 				logger.Errorf("Failed to get storage by user ID and name: %s", err)
-				edit(&tg.MessagesEditMessageRequest{
+				fail(err, &tg.MessagesEditMessageRequest{
 					ID: trackMsgID,
 					Message: i18n.T(i18nk.BotMsgCommonErrorGetStorageFailed, map[string]any{
 						"Error": err.Error(),
@@ -81,6 +88,7 @@ startCreateTask:
 	var lease *tgdedup.Lease
 	defer func() { lease.Abort() }()
 	if strategy == tcbdata.ConflictStrategyAsk || strategy == tcbdata.ConflictStrategySkip {
+		MarkFilePrepStage(ctx, diaglog.Probe)
 		var exists bool
 		var err error
 		if strategy == tcbdata.ConflictStrategySkip {
@@ -125,6 +133,7 @@ startCreateTask:
 			return dispatcher.EndGroups
 		}
 	}
+	MarkFilePrepStage(ctx, diaglog.Queue)
 	injectCtx := tgutil.ExtWithContext(ctx.Context, ctx)
 	if strategy == tcbdata.ConflictStrategyOverwrite {
 		injectCtx = storage.WithOverwrite(injectCtx)
@@ -136,7 +145,7 @@ startCreateTask:
 			chatID))
 	if err != nil {
 		logger.Errorf("create task failed: %s", err)
-		edit(&tg.MessagesEditMessageRequest{
+		fail(err, &tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
 			Message: i18n.T(i18nk.BotMsgCommonErrorTaskCreateFailed, map[string]any{
 				"Error": err.Error(),
@@ -145,7 +154,7 @@ startCreateTask:
 		return dispatcher.EndGroups
 	}
 	if prep != nil {
-		if !prep.take(false) {
+		if !prep.take(false, "", "") {
 			return dispatcher.EndGroups
 		}
 		admitted = true
@@ -157,6 +166,9 @@ startCreateTask:
 		task.Ctx = injectCtx
 	}
 	if err := core.AddTask(injectCtx, task); err != nil {
+		if prep != nil {
+			prep.trace.Record(diaglog.Queue, diaglog.Failed, diaglog.Classify(err))
+		}
 		logger.Errorf("add task failed: %s", err)
 		edit(&tg.MessagesEditMessageRequest{
 			ID: trackMsgID,
@@ -167,6 +179,9 @@ startCreateTask:
 		return dispatcher.EndGroups
 	}
 	lease.Commit(taskid)
+	if prep != nil {
+		prep.trace.Record(diaglog.Queue, diaglog.Queued, "")
+	}
 	text, entities := msgelem.BuildTaskAddedEntities(ctx, file.Name(), core.GetLength(injectCtx))
 	edit(&tg.MessagesEditMessageRequest{
 		ID:       trackMsgID,

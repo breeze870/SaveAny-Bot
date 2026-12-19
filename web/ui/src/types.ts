@@ -285,6 +285,20 @@ export interface SettingsUpdateResult {
   warnings?: string[]
 }
 
+export interface SystemLogEntry {
+  time: string
+  id: string
+  stage: string
+  event: string
+  reason?: string
+  elapsed_ms: number
+}
+
+export interface SystemLogResponse {
+  entries: SystemLogEntry[]
+  capacity: number
+}
+
 export interface SystemInfo {
   version: string
   commit: string

@@ -22,6 +22,9 @@ func TestHealthAndAuth(t *testing.T) {
 		t.Fatalf("wrong password status = %d", status)
 	}
 
+	if status, _ := anon.request(http.MethodGet, "/api/v1/system/logs", nil, false); status != http.StatusUnauthorized {
+		t.Fatalf("anonymous log access = %d", status)
+	}
 	client := newClient(t)
 	var me struct {
 		Authenticated bool   `json:"authenticated"`
@@ -243,6 +246,7 @@ func TestViewEndpoints(t *testing.T) {
 		"/api/v1/tasks",
 		"/api/v1/task-types",
 		"/api/v1/system/info",
+		"/api/v1/system/logs",
 		"/api/v1/onboarding",
 		"/api/v1/filesystem?path=" + dataDir,
 	}
