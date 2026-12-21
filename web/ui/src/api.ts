@@ -1,5 +1,8 @@
 import { translate } from './i18n'
 import type {
+  DownloadHistoryRecord,
+  DownloadTaskDetail,
+  DownloadTaskRecord,
   BotWorker,
   BotWorkerInput,
   BotWorkerTestResult,
@@ -359,6 +362,22 @@ export const workersApi = {
   },
   test(id: number) {
     return request<BotWorkerTestResult>(`/telegram/workers/${id}/test`, { method: 'POST', body: {} })
+  },
+}
+
+export const downloadRecordsApi = {
+  tasks(limit: number, offset: number, signal?: AbortSignal) {
+    return request<{ tasks: DownloadTaskRecord[]; total: number }>(
+      `/download-records/tasks${query({ limit, offset })}`, { signal },
+    )
+  },
+  task(taskId: string, signal?: AbortSignal) {
+    return request<DownloadTaskDetail>(`/download-records/tasks/${encodeURIComponent(taskId)}`, { signal })
+  },
+  history(limit: number, offset: number, signal?: AbortSignal) {
+    return request<{ receipts: DownloadHistoryRecord[]; total: number }>(
+      `/download-records/history${query({ limit, offset })}`, { signal },
+    )
   },
 }
 

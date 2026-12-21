@@ -59,6 +59,31 @@ export interface TaskItem {
   metadata_available?: boolean
 }
 
+export interface DownloadTaskRecord {
+  task_id: string
+  title: string
+  type: string
+  status: string
+  storage_name?: string
+  path?: string
+  created_at?: string
+}
+
+export interface DownloadTaskDetail extends DownloadTaskRecord {
+  items: {
+    index: number
+    name: string
+    status: string
+    source_chat_id?: string
+    source_message_id?: number
+  }[]
+}
+
+export interface DownloadHistoryRecord {
+  key: string
+  path: string
+}
+
 export interface TaskListResponse {
   tasks: TaskItem[]
   total: number

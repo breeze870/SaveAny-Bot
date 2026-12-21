@@ -30,3 +30,25 @@ func SetMediaReceipt(ctx context.Context, key, path string) error {
 		DoUpdates: clause.AssignmentColumns([]string{"path"}),
 	}).Create(&mediaReceipt{Key: key, Path: path}).Error
 }
+
+// MediaReceiptRecord is the read-only history view. Legacy receipts have no
+// timestamps or source fields; keep those out of the API rather than inferring them.
+type MediaReceiptRecord struct {
+	Key  string `json:"key"`
+	Path string `json:"path"`
+}
+
+func ListMediaReceipts(ctx context.Context, limit, offset int) ([]MediaReceiptRecord, int64, error) {
+	if limit < 1 || limit > 100 {
+		limit = 50
+	}
+	var total int64
+	rows := make([]MediaReceiptRecord, 0, limit)
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&mediaReceipt{}).Count(&total).Error; err != nil {
+			return err
+		}
+		return tx.Model(&mediaReceipt{}).Order("key ASC").Limit(limit).Offset(offset).Find(&rows).Error
+	})
+	return rows, total, err
+}

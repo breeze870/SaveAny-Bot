@@ -85,6 +85,10 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/telegram/userbot/logout", s.logoutUserbot)
 	mux.HandleFunc("POST /api/v1/telegram/userbot/sync-peers", s.syncUserbotPeers)
 
+	mux.HandleFunc("GET /api/v1/download-records/tasks", s.listDownloadTaskRecords)
+	mux.HandleFunc("GET /api/v1/download-records/tasks/{id}", s.getDownloadTaskRecord)
+	mux.HandleFunc("GET /api/v1/download-records/history", s.listDownloadHistory)
+
 	mux.HandleFunc("GET /api/v1/tasks", s.listTasks)
 	mux.HandleFunc("POST /api/v1/tasks", s.createTask)
 	mux.HandleFunc("POST /api/v1/tasks/clear-completed-downloads", s.clearCompletedDownloads)

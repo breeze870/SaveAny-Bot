@@ -47,6 +47,12 @@ const router = createRouter({
           meta: { title: 'nav.tasks' },
         },
         {
+          path: 'download-records',
+          name: 'download-records',
+          component: () => import('./views/DownloadRecordsView.vue'),
+          meta: { title: 'nav.downloadRecords' },
+        },
+        {
           path: 'storages',
           name: 'storages',
           component: StoragesView,
