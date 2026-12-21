@@ -212,6 +212,10 @@ func (s *server) retryTask(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusAccepted, map[string]any{"task_id": newID, "status": TaskStatusQueued, "file_count": count})
 	case errors.Is(err, retry.ErrTaskActive):
 		WriteError(w, http.StatusConflict, "task_active", err.Error())
+	case errors.Is(err, database.ErrTaskAlreadyReplaced):
+		WriteError(w, http.StatusConflict, "task_already_retried", err.Error())
+	case errors.Is(err, database.ErrRetrySourceChanged):
+		WriteError(w, http.StatusConflict, "retry_source_changed", err.Error())
 	case errors.Is(err, retry.ErrNothingToRetry):
 		WriteError(w, http.StatusConflict, "nothing_to_retry", err.Error())
 	case errors.Is(err, retry.ErrUnsupportedType):

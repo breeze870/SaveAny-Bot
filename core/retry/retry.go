@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"time"
+
+	"github.com/charmbracelet/log"
 
 	"github.com/krau/SaveAny-Bot/common/utils/tgutil"
 	"github.com/krau/SaveAny-Bot/core"
@@ -39,6 +42,11 @@ func FailedTask(ctx context.Context, extCtxs []*ext.Context, taskID string) (str
 	record, err := database.GetTaskRecord(ctx, taskID)
 	if err != nil {
 		return "", 0, fmt.Errorf("task not found: %w", err)
+	}
+	if replaced, err := database.IsTaskReplaced(ctx, taskID); err != nil {
+		return "", 0, fmt.Errorf("check retry history: %w", err)
+	} else if replaced {
+		return "", 0, database.ErrTaskAlreadyReplaced
 	}
 	if core.IsTaskRunning(taskID) {
 		return "", 0, ErrTaskActive
@@ -117,8 +125,17 @@ func FailedTask(ctx context.Context, extCtxs []*ext.Context, taskID string) (str
 	} else {
 		task = batchtfile.NewBatchTGFileTask(newID, taskCtx, elems, nil, true)
 	}
-	if err := core.AddTaskWithSource(taskCtx, task, core.TaskSourceRetry); err != nil {
+	if err := core.AddRetryTask(taskCtx, task, taskID, record.Status); err != nil {
 		return "", 0, fmt.Errorf("failed to enqueue retry task: %w", err)
+	}
+	if record.Status == taskstatus.Failed.String() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if err := database.PruneReplacedFailure(cleanupCtx, taskID, newID); err != nil {
+			// Admission already succeeded. A failed cleanup must never
+			// invite the caller to retry again; the tombstone keeps it hidden.
+			log.FromContext(ctx).Warnf("Failed to prune retried task history %s: %v", taskID, err)
+		}
 	}
 	return newID, len(elems), nil
 }

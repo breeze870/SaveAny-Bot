@@ -52,23 +52,26 @@ func GetTaskRecord(ctx context.Context, taskID string) (*TaskRecord, error) {
 }
 
 func ListTaskRecords(ctx context.Context, filter TaskFilter) ([]TaskRecord, int64, error) {
-	query := db.WithContext(ctx).Model(&TaskRecord{})
-	if filter.Status != "" {
-		query = query.Where("status = ?", filter.Status)
-	}
-	if filter.Type != "" {
-		query = query.Where("type = ?", filter.Type)
-	}
-	var total int64
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
 	limit := filter.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	var total int64
 	var records []TaskRecord
-	err := query.Order("created_at DESC").Limit(limit).Offset(filter.Offset).Find(&records).Error
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		query := tx.Model(&TaskRecord{}).
+			Where("NOT EXISTS (SELECT 1 FROM task_replacements WHERE task_replacements.task_id = task_records.task_id)")
+		if filter.Status != "" {
+			query = query.Where("status = ?", filter.Status)
+		}
+		if filter.Type != "" {
+			query = query.Where("type = ?", filter.Type)
+		}
+		if err := query.Count(&total).Error; err != nil {
+			return err
+		}
+		return query.Order("created_at DESC, id DESC").Limit(limit).Offset(filter.Offset).Find(&records).Error
+	})
 	return records, total, err
 }
 
@@ -94,14 +97,18 @@ func HasUnfinishedTasks(ctx context.Context) (bool, error) {
 
 func DeleteTaskRecord(ctx context.Context, taskID string) error {
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskItemMetadata{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskItemRecord{}).Error; err != nil {
-			return err
-		}
-		return tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskRecord{}).Error
+		return deleteTaskRecord(tx, taskID)
 	})
+}
+
+func deleteTaskRecord(tx *gorm.DB, taskID string) error {
+	if err := tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskItemMetadata{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskItemRecord{}).Error; err != nil {
+		return err
+	}
+	return tx.Unscoped().Where("task_id = ?", taskID).Delete(&TaskRecord{}).Error
 }
 
 func replaceTaskItems(tx *gorm.DB, taskID string, items []TaskItemRecord) error {

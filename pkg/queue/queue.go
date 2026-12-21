@@ -27,6 +27,13 @@ func NewTaskQueue[T any]() *TaskQueue[T] {
 }
 
 func (tq *TaskQueue[T]) Add(task *Task[T]) error {
+	return tq.AddPersisted(task, nil)
+}
+
+// AddPersisted checks admission first, then commits the short durability
+// operation before the worker can see the task. A closed queue, duplicate ID,
+// cancelled task, or failed commit therefore never publishes the operation.
+func (tq *TaskQueue[T]) AddPersisted(task *Task[T], persist func() error) error {
 	tq.mu.Lock()
 	defer tq.mu.Unlock()
 
@@ -42,6 +49,11 @@ func (tq *TaskQueue[T]) Add(task *Task[T]) error {
 		return fmt.Errorf("task %s has been cancelled", task.ID)
 	}
 
+	if persist != nil {
+		if err := persist(); err != nil {
+			return err
+		}
+	}
 	element := tq.tasks.PushBack(task)
 	task.element = element
 	tq.taskMap[task.ID] = task

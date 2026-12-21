@@ -166,11 +166,17 @@ func taskSinkFor(task Executable, source string) taskevent.Sink {
 // AddTaskWithSource records the task before enqueueing it so every execution
 // has a matching database row.
 func AddTaskWithSource(ctx context.Context, task Executable, source string) error {
+	return addTaskWithSource(ctx, task, source, "", "")
+}
+
+// AddRetryTask admits a new task and supersedes the original only after the
+// queue has accepted admission and both durable changes can commit together.
+func AddRetryTask(ctx context.Context, task Executable, oldID, oldStatus string) error {
+	return addTaskWithSource(ctx, task, TaskSourceRetry, oldID, oldStatus)
+}
+
+func addTaskWithSource(ctx context.Context, task Executable, source, oldID, oldStatus string) error {
 	logger := log.FromContext(ctx)
-	sink := taskSinkFor(task, source)
-	if sink != nil {
-		ctx = taskevent.WithSink(ctx, sink)
-	}
 	record := &database.TaskRecord{
 		TaskID:        task.TaskID(),
 		Type:          task.Type().String(),
@@ -187,10 +193,31 @@ func AddTaskWithSource(ctx context.Context, task Executable, source string) erro
 	if source, ok := task.(ParamSource); ok {
 		params, err := source.TaskParams()
 		if err != nil {
+			if oldID != "" {
+				return fmt.Errorf("serialize retry task %s: %w", task.TaskID(), err)
+			}
 			logger.Warnf("Failed to serialize params for task %s: %v", task.TaskID(), err)
 		} else {
 			record.Params = string(params)
 		}
+	}
+	if oldID != "" && record.Params == "" {
+		return fmt.Errorf("retry task %s has no durable parameters", task.TaskID())
+	}
+	sink := taskSinkFor(task, source)
+	if sink != nil {
+		ctx = taskevent.WithSink(ctx, sink)
+	}
+	if oldID != "" {
+		err := initQueue().AddPersisted(queue.NewTask(ctx, task.TaskID(), task.Title(), task), func() error {
+			persistCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			return database.CreateTaskReplacement(persistCtx, oldID, oldStatus, record)
+		})
+		if err != nil && sink != nil {
+			sink.Emit(taskevent.Event{TaskID: task.TaskID(), Phase: taskevent.PhaseDone, Err: err})
+		}
+		return err
 	}
 	if err := database.CreateTaskRecord(ctx, record); err != nil {
 		return fmt.Errorf("create task record for %s: %w", task.TaskID(), err)
