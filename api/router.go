@@ -16,6 +16,7 @@ type server struct {
 	mediaMetadataExtractor mediaMetadataExtractor
 	logins                 *loginLimiter
 	startedAt              time.Time
+	thumbnails             *taskThumbnailService
 }
 
 // NewHandler builds the redesigned JSON API mounted under /api/v1.
@@ -26,6 +27,7 @@ func NewHandler(deps Deps) http.Handler {
 		mediaMetadataExtractor: extractMediaMetadata,
 		logins:                 newLoginLimiter(),
 		startedAt:              time.Now(),
+		thumbnails:             newTaskThumbnailService(fetchTaskThumbnail),
 	}
 	go s.sessionCleanup(deps.Ctx)
 	StartCleanupLoop(deps.Ctx)
@@ -85,8 +87,10 @@ func NewHandler(deps Deps) http.Handler {
 
 	mux.HandleFunc("GET /api/v1/tasks", s.listTasks)
 	mux.HandleFunc("POST /api/v1/tasks", s.createTask)
+	mux.HandleFunc("POST /api/v1/tasks/clear-completed-downloads", s.clearCompletedDownloads)
 	mux.HandleFunc("GET /api/v1/tasks/{id}", s.getTask)
 	mux.HandleFunc("GET /api/v1/tasks/{id}/metadata", s.getTaskMetadata)
+	mux.HandleFunc("GET /api/v1/tasks/{id}/files/{index}/thumbnail", s.getTaskThumbnail)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/cancel", s.cancelTask)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/retry", s.retryTask)
 	mux.HandleFunc("DELETE /api/v1/tasks/{id}", s.deleteTask)

@@ -226,6 +226,15 @@ func HasTask(id string) bool {
 	return initQueue().Has(id)
 }
 
+// LookupActiveTask returns the queued or running executable for read-only inspection.
+func LookupActiveTask(id string) (Executable, bool) {
+	task, ok := initQueue().GetTask(id)
+	if !ok {
+		return nil, false
+	}
+	return task.Data, true
+}
+
 // EnqueueExisting adds a rebuilt task without creating another record. The
 // progress sink factory is attached so the web console still tracks it.
 func EnqueueExisting(ctx context.Context, task Executable) error {

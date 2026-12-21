@@ -187,8 +187,21 @@ func TestDirectLinksTask(t *testing.T) {
 		t.Fatalf("task list = %+v", list)
 	}
 
-	if status := client.do(http.MethodDelete, "/api/v1/tasks/"+created.TaskID, nil, true, nil); status != http.StatusNoContent {
-		t.Fatalf("delete task = %d", status)
+	clearPath := "/api/v1/tasks/clear-completed-downloads"
+	if status := client.do(http.MethodPost, clearPath, nil, false, nil); status != http.StatusForbidden {
+		t.Fatalf("unconfirmed request missing CSRF = %d, want 403", status)
+	}
+	var cleared struct {
+		Deleted int64 `json:"deleted"`
+	}
+	if status := client.do(http.MethodPost, clearPath, nil, true, &cleared); status != http.StatusOK || cleared.Deleted != 1 {
+		t.Fatalf("clear downloads = %d %+v", status, cleared)
+	}
+	if status := client.do(http.MethodGet, "/api/v1/tasks/"+created.TaskID, nil, false, nil); status != http.StatusNotFound {
+		t.Fatalf("cleared record still exists: %d", status)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(content) {
+		t.Fatalf("clear touched download content: %q %v", got, err)
 	}
 }
 

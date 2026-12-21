@@ -62,6 +62,7 @@ interface RequestOptions {
   method?: Method
   body?: unknown
   skipAuthRedirect?: boolean
+  signal?: AbortSignal
 }
 
 let csrfProvider: () => string = () => ''
@@ -101,6 +102,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       headers,
       body,
       credentials: 'same-origin',
+      signal: options.signal,
     })
   } catch (err) {
     throw new ApiError(0, 'network_error', err instanceof Error ? err.message : translate('errors.network'))
@@ -364,8 +366,8 @@ export const tasksApi = {
   list(params: { status?: string; type?: string; limit?: number; offset?: number }) {
     return request<TaskListResponse>(`/tasks${query(params)}`)
   },
-  get(taskId: string) {
-    return request<TaskItem>(`/tasks/${encodeURIComponent(taskId)}`)
+  get(taskId: string, signal?: AbortSignal) {
+    return request<TaskItem>(`/tasks/${encodeURIComponent(taskId)}`, { signal })
   },
   metadata(taskId: string) {
     return request<TaskMetadataResponse>(`/tasks/${encodeURIComponent(taskId)}/metadata`)
@@ -387,6 +389,9 @@ export const tasksApi = {
   },
   remove(taskId: string) {
     return request<void>(`/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' })
+  },
+  clearCompletedDownloads() {
+    return request<{ deleted: number }>('/tasks/clear-completed-downloads', { method: 'POST' })
   },
   async types(): Promise<TaskTypeInfo[]> {
     const data = await request<{ types: TaskTypeInfo[] }>('/task-types')

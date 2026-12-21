@@ -28,6 +28,9 @@ export interface TaskFileItem {
   status: string
   error?: string
   size?: number
+  downloaded_bytes?: number
+  uploaded_bytes?: number
+  video_preview?: boolean
   source_chat_id?: number
   source_message_id?: number
   metadata_available?: boolean
@@ -48,6 +51,8 @@ export interface TaskItem {
   finished_at?: string
   updated_at?: string
   progress?: TaskProgress
+  file_count?: number
+  video_preview?: boolean
   items?: TaskFileItem[]
   failed_items?: TaskFileItem[]
   failed_count?: number

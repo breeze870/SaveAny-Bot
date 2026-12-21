@@ -128,7 +128,10 @@ func (s *server) getTask(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.MetadataAvailable = len(metadataRecords) > 0
 	resp.Items = taskItemResponses(items, metadataAvailable)
-	for _, item := range items {
+	if resp.FileCount > 1 && len(resp.Items) < resp.FileCount {
+		resp.Items = telegramBatchItems(record, resp.Items)
+	}
+	for _, item := range resp.Items {
 		if item.Status == string(core.ItemStatusFailed) {
 			resp.FailedCount++
 		}
@@ -151,6 +154,7 @@ func taskItemResponses(items []database.TaskItemRecord, metadataAvailable map[in
 			Status:            item.Status,
 			Error:             item.Error,
 			Size:              item.Size,
+			VideoPreview:      item.SourceChatID != 0 && item.SourceMsgID > 0 && isVideoFilename(item.Name),
 			SourceChatID:      item.SourceChatID,
 			SourceMessageID:   item.SourceMsgID,
 			MetadataAvailable: metadataAvailable[item.Index],
@@ -321,6 +325,16 @@ func taskResponse(record *database.TaskRecord) TaskInfoResponse {
 		StartedAt:   record.StartedAt,
 		FinishedAt:  record.FinishedAt,
 		UpdatedAt:   record.UpdatedAt,
+	}
+	if spec, ok := telegramFileSpec(record); ok {
+		if len(spec.Items) > 1 {
+			resp.FileCount = len(spec.Items)
+		} else {
+			item := spec.Items[0]
+			resp.VideoPreview = item.ChatID != 0 && item.MessageID > 0 && isVideoFilename(item.Name)
+		}
+	} else if resp.Type == tasktype.TaskTypeTgfiles {
+		resp.VideoPreview = isVideoFilename(record.Path)
 	}
 	if info, ok := GetTask(record.TaskID); ok {
 		total, downloaded, totalFiles, downloadedFiles, updatedAt := info.snapshot()

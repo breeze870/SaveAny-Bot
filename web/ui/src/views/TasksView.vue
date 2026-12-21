@@ -5,6 +5,7 @@ import { ApiError, errorMessage, storagesApi, tasksApi, uploadsApi } from '../ap
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import AppSelect from '../components/AppSelect.vue'
+import LoadingButton from '../components/LoadingButton.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageLoading from '../components/PageLoading.vue'
 import TaskForm from '../components/TaskForm.vue'
@@ -36,6 +37,7 @@ const busyId = ref('')
 const loaded = ref(false)
 const createOpen = ref(false)
 const creating = ref(false)
+const clearingCompleted = ref(false)
 const uploadProgress = ref<UploadProgress | null>(null)
 let uploadAbort: AbortController | null = null
 let confirmingUploadDismissal = false
@@ -43,6 +45,10 @@ const metadataOpen = ref(false)
 const metadataTaskId = ref('')
 const metadataData = ref<TaskMetadataResponse | null>(null)
 const metadataLoading = ref(false)
+const expandedTaskId = ref('')
+const fileDetails = ref<TaskItem | null>(null)
+const fileDetailsLoading = ref(false)
+let fileDetailsRequest: AbortController | null = null
 let metadataRequest = 0
 const taskModal = ref<HTMLElement | null>(null)
 const { startResize: startTaskModalResize, endResize: endTaskModalResize } =
@@ -70,16 +76,67 @@ const typeOptions = computed(() => [
   { value: 'upload', label: t('tasks.types.upload') },
 ])
 
+let listRequest = 0
+
 async function load() {
+  const request = ++listRequest
   try {
     const data = await tasksApi.list({ status: statusFilter.value, type: typeFilter.value, limit: 100 })
+    if (request !== listRequest) return
     tasks.value = data.tasks ?? []
     total.value = data.total ?? 0
+    const selected = tasks.value.find((task) => task.task_id === expandedTaskId.value)
+    if (!selected) closeFileDetails()
+    else if (
+      selected.status === 'queued' ||
+      selected.status === 'running' ||
+      fileDetails.value?.status !== selected.status ||
+      fileDetails.value?.updated_at !== selected.updated_at
+    ) {
+      void loadFileDetails(selected.task_id, false)
+    }
   } catch (err) {
-    toast.push(errorMessage(err), 'error', 6000)
+    if (request === listRequest) toast.push(errorMessage(err), 'error', 6000)
   } finally {
-    loaded.value = true
+    if (request === listRequest) loaded.value = true
   }
+}
+
+function closeFileDetails() {
+  fileDetailsRequest?.abort()
+  fileDetailsRequest = null
+  expandedTaskId.value = ''
+  fileDetails.value = null
+  fileDetailsLoading.value = false
+}
+
+async function loadFileDetails(taskId: string, reportError: boolean) {
+  if (fileDetailsRequest || expandedTaskId.value !== taskId) return
+  const controller = new AbortController()
+  fileDetailsRequest = controller
+  fileDetailsLoading.value = fileDetails.value === null
+  try {
+    const data = await tasksApi.get(taskId, controller.signal)
+    if (fileDetailsRequest === controller) fileDetails.value = data
+  } catch (err) {
+    if (fileDetailsRequest === controller && reportError) {
+      closeFileDetails()
+      toast.push(errorMessage(err), 'error', 6000)
+    }
+  } finally {
+    if (fileDetailsRequest === controller) {
+      fileDetailsRequest = null
+      fileDetailsLoading.value = false
+    }
+  }
+}
+
+function toggleFileDetails(taskId: string) {
+  const wasExpanded = expandedTaskId.value === taskId
+  closeFileDetails()
+  if (wasExpanded) return
+  expandedTaskId.value = taskId
+  void loadFileDetails(taskId, true)
 }
 
 async function loadStorages() {
@@ -114,6 +171,7 @@ onMounted(async () => {
   await consumeCreateIntent()
 })
 onUnmounted(() => {
+  closeFileDetails()
   if (timer) window.clearInterval(timer)
 })
 
@@ -282,6 +340,26 @@ function downloadMetadata() {
   toast.push(t('tasks.toast.metadataDownloaded'), 'success')
 }
 
+async function clearCompletedDownloads() {
+  const confirmed = await confirm.ask({
+    title: t('tasks.clearCompleted.title'),
+    message: t('tasks.clearCompleted.message'),
+    confirmText: t('tasks.clearCompleted.button'),
+    danger: true,
+  })
+  if (!confirmed) return
+  clearingCompleted.value = true
+  try {
+    const { deleted } = await tasksApi.clearCompletedDownloads()
+    toast.push(t('tasks.clearCompleted.result', { count: deleted }), 'success')
+    await load()
+  } catch (err) {
+    toast.push(errorMessage(err), 'error', 6000)
+  } finally {
+    clearingCompleted.value = false
+  }
+}
+
 async function remove(taskId: string) {
   const confirmed = await confirm.ask({
     title: t('tasks.confirm.removeTitle'),
@@ -310,6 +388,10 @@ async function remove(taskId: string) {
           <AppIcon name="refresh" :size="15" />
           {{ t('common.actions.refresh') }}
         </button>
+        <LoadingButton class="small" :loading="clearingCompleted" @click="clearCompletedDownloads">
+          <AppIcon name="trash" :size="15" />
+          {{ t('tasks.clearCompleted.button') }}
+        </LoadingButton>
         <button class="btn primary small" type="button" :disabled="creating" @click="openCreate">
           <AppIcon name="plus" :size="15" />
           {{ t('common.actions.createTask') }}
@@ -335,6 +417,10 @@ async function remove(taskId: string) {
       v-else
       :tasks="tasks"
       :busy-id="busyId"
+      :expanded-task-id="expandedTaskId"
+      :file-details="fileDetails?.items"
+      :file-details-loading="fileDetailsLoading"
+      @toggle-files="toggleFileDetails"
       @cancel="cancel"
       @metadata="openMetadata"
       @remove="remove"

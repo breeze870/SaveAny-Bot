@@ -133,6 +133,8 @@ type TaskInfoResponse struct {
 	StartedAt         *time.Time         `json:"started_at,omitempty"`
 	FinishedAt        *time.Time         `json:"finished_at,omitempty"`
 	UpdatedAt         time.Time          `json:"updated_at"`
+	FileCount         int                `json:"file_count,omitempty"`
+	VideoPreview      bool               `json:"video_preview,omitempty"`
 	Items             []TaskItemResponse `json:"items,omitempty"`
 	FailedItems       []TaskItemResponse `json:"failed_items,omitempty"`
 	FailedCount       int                `json:"failed_count,omitempty"`
@@ -148,6 +150,9 @@ type TaskItemResponse struct {
 	Status            string `json:"status"`
 	Error             string `json:"error,omitempty"`
 	Size              int64  `json:"size,omitempty"`
+	DownloadedBytes   int64  `json:"downloaded_bytes,omitempty"`
+	UploadedBytes     int64  `json:"uploaded_bytes,omitempty"`
+	VideoPreview      bool   `json:"video_preview,omitempty"`
 	SourceChatID      int64  `json:"source_chat_id,omitempty"`
 	SourceMessageID   int    `json:"source_message_id,omitempty"`
 	MetadataAvailable bool   `json:"metadata_available,omitempty"`
