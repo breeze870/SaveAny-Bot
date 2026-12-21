@@ -1,4 +1,6 @@
-# SaveAny-Bot 飞牛自用版：fileid.5
+# 旧版飞牛自用版说明
+
+> 本页仅保留早期 beta 版本的历史配置。官方稳定版基线、当前定制功能和升级原则，请见[当前 README](../README_zh.md#飞牛自用版custom)。
 
 ## 选项
 
