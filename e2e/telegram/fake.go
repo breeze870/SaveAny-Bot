@@ -42,6 +42,7 @@ type Server struct {
 	mu                   sync.Mutex
 	downloadGate         <-chan struct{}
 	filePrepEditFailures int
+	rejectStatusEdit     func(*tg.MessagesEditMessageRequest) bool
 
 	self       *tg.User
 	messages   map[int]*tg.Message
@@ -146,6 +147,22 @@ func (s *Server) FailNextPrepEdit() {
 	s.filePrepEditFailures++
 }
 
+func (s *Server) RejectStatusEdit(reject func(*tg.MessagesEditMessageRequest) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rejectStatusEdit = reject
+}
+
+func (s *Server) MessageText(id int) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	msg, ok := s.messages[id]
+	if !ok {
+		return "", false
+	}
+	return msg.Message, true
+}
+
 func (s *Server) Edits() []Edit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -243,7 +260,19 @@ func (s *Server) Invoke(ctx context.Context, input bin.Encoder, output bin.Decod
 		}
 		s.sent = append(s.sent, SentMessage{Peer: message.PeerID, Text: message.Message, ID: message.ID, Markup: request.ReplyMarkup})
 		return setUpdates(output, message, false, s.chatEntitiesLocked())
+	case *tg.MessagesDeleteMessagesRequest:
+		for _, id := range request.ID {
+			delete(s.messages, id)
+		}
+		if out, ok := output.(*tg.MessagesAffectedMessages); ok {
+			*out = tg.MessagesAffectedMessages{Pts: 1, PtsCount: 1}
+			return nil
+		}
+		return fmt.Errorf("unexpected delete response type %T", output)
 	case *tg.MessagesEditMessageRequest:
+		if s.rejectStatusEdit != nil && s.rejectStatusEdit(request) {
+			return fmt.Errorf("simulated Telegram edit failure")
+		}
 		if s.filePrepEditFailures > 0 && strings.Contains(request.Message, "forced storage failure") {
 			s.filePrepEditFailures--
 			return fmt.Errorf("simulated Telegram edit failure")

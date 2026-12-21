@@ -85,6 +85,12 @@ func filePrepContext(base *ext.Context, c context.Context) *ext.Context {
 }
 
 func (p *filePrep) edit(req *tg.MessagesEditMessageRequest) {
+	_, _ = p.replaceStatus(req, false)
+}
+
+// replaceStatus updates the preparation message, or returns the replacement
+// message ID if Telegram would not edit it.
+func (p *filePrep) replaceStatus(req *tg.MessagesEditMessageRequest, removeOld bool) (int, error) {
 	req.ID = p.msg
 	if req.ReplyMarkup == nil {
 		req.SetReplyMarkup(&tg.ReplyInlineMarkup{})
@@ -97,7 +103,7 @@ func (p *filePrep) edit(req *tg.MessagesEditMessageRequest) {
 		_, err = filePrepContext(p.base, try).EditMessage(p.chat, req)
 		stop()
 		if err == nil || tgerr.Is(err, "MESSAGE_NOT_MODIFIED") {
-			return
+			return p.msg, nil
 		}
 		if tgerr.Is(err, "MESSAGE_ID_INVALID", "MESSAGE_EDIT_TIME_EXPIRED") || c.Err() != nil {
 			break
@@ -115,8 +121,40 @@ func (p *filePrep) edit(req *tg.MessagesEditMessageRequest) {
 	if m, ok := req.ReplyMarkup.(*tg.ReplyInlineMarkup); ok && len(m.Rows) > 0 {
 		fallback.SetReplyMarkup(m)
 	}
-	if _, err := filePrepContext(p.base, c).SendMessage(p.chat, fallback); err != nil {
+	msg, err := filePrepContext(p.base, c).SendMessage(p.chat, fallback)
+	if err != nil {
 		logger.Warnf("Failed to send Telegram file preparation result: %v", err)
+		return 0, err
+	}
+	if removeOld && msg.ID != p.msg {
+		cleanup, stop := context.WithTimeout(p.base.Context, filePrepReplyTimeout)
+		defer stop()
+		if err := filePrepContext(p.base, cleanup).DeleteMessages(p.chat, []int{p.msg}); err != nil && !tgerr.Is(err, "MESSAGE_ID_INVALID") {
+			p.trace.Record(diaglog.Notify, diaglog.Warning, diaglog.EditFailed)
+			logger.Warnf("Failed to remove superseded Telegram file preparation status: %v", err)
+		}
+	}
+	return msg.ID, nil
+}
+
+// Progress calls this sender serially for queued, running and final updates.
+// Once a fallback creates a replacement, progress follows that message.
+func (p *filePrep) taskProgressSender() tgutil.ProgressSender {
+	var statusID int
+	return func(ctx context.Context, chatID int64, req *tg.MessagesEditMessageRequest) error {
+		if req.ReplyMarkup == nil {
+			req.SetReplyMarkup(&tg.ReplyInlineMarkup{})
+		}
+		if statusID == 0 {
+			id, err := p.replaceStatus(req, true)
+			if err != nil {
+				return err
+			}
+			statusID = id
+			return nil
+		}
+		req.ID = statusID
+		return tgutil.SendProgressEdit(ctx, chatID, req)
 	}
 }
 

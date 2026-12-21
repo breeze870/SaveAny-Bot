@@ -40,6 +40,7 @@ type Progress struct {
 	lastUpdateAt      atomic.Int64
 	updateMu          sync.Mutex
 	edits             *tgutil.ProgressEditQueue
+	finished          bool
 	uploadAttempt     int
 	uploadedBytes     int64
 	actualSize        int64
@@ -65,6 +66,17 @@ type renderedSingleMessage struct {
 	Text     string
 	Entities []tg.MessageEntityClass
 	Err      error
+}
+
+// OnQueued announces an admitted task if the worker has not already sent a
+// newer state. It shares the same edit queue as running and completed updates.
+func (p *Progress) OnQueued(ctx context.Context, taskID, text string, entities []tg.MessageEntityClass) {
+	p.updateMu.Lock()
+	defer p.updateMu.Unlock()
+	if !p.start.IsZero() || p.finished {
+		return
+	}
+	p.editMessage(ctx, taskID, renderedSingleMessage{Text: text, Entities: entities}, true)
 }
 
 func (p *Progress) OnStart(ctx context.Context, info TaskInfo) {
@@ -198,6 +210,7 @@ func singleUploadPhase(attempt int) singleProgressPhase {
 func (p *Progress) OnDone(ctx context.Context, info TaskInfo, err error) {
 	p.updateMu.Lock()
 	defer p.updateMu.Unlock()
+	p.finished = true
 	if err != nil {
 		log.FromContext(ctx).Errorf("Progress error for file [%s]: %v", info.FileName(), err)
 	} else {
@@ -343,11 +356,15 @@ func truncateSingleError(value string) string {
 
 type ProgressOption func(*Progress)
 
+func WithProgressSender(sender tgutil.ProgressSender) ProgressOption {
+	return func(p *Progress) { p.edits = tgutil.NewProgressEditQueue(sender) }
+}
+
 func NewProgressTrack(
 	messageID int,
 	chatID int64,
 	opts ...ProgressOption,
-) ProgressTracker {
+) *Progress {
 	p := &Progress{
 		MessageID: messageID,
 		ChatID:    chatID,

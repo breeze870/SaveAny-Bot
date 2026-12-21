@@ -139,10 +139,12 @@ startCreateTask:
 		injectCtx = storage.WithOverwrite(injectCtx)
 	}
 	taskid := xid.New().String()
-	task, err := tftask.NewTGFileTask(taskid, injectCtx, file, stor, storagePath,
-		tftask.NewProgressTrack(
-			trackMsgID,
-			chatID))
+	var progressOpts []tftask.ProgressOption
+	if prep != nil {
+		progressOpts = append(progressOpts, tftask.WithProgressSender(prep.taskProgressSender()))
+	}
+	progress := tftask.NewProgressTrack(trackMsgID, chatID, progressOpts...)
+	task, err := tftask.NewTGFileTask(taskid, injectCtx, file, stor, storagePath, progress)
 	if err != nil {
 		logger.Errorf("create task failed: %s", err)
 		fail(err, &tg.MessagesEditMessageRequest{
@@ -183,6 +185,10 @@ startCreateTask:
 		prep.trace.Record(diaglog.Queue, diaglog.Queued, "")
 	}
 	text, entities := msgelem.BuildTaskAddedEntities(ctx, file.Name(), core.GetLength(injectCtx))
+	if prep != nil {
+		progress.OnQueued(injectCtx, taskid, text, entities)
+		return dispatcher.EndGroups
+	}
 	edit(&tg.MessagesEditMessageRequest{
 		ID:       trackMsgID,
 		Message:  text,

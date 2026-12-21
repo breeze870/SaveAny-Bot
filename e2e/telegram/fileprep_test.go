@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -197,3 +198,93 @@ func TestFilePreparationCancelAndTimeout(t *testing.T) {
 }
 
 func fmtPrepName(id int64, name string) string { return fmt.Sprintf("%d_%s", id, name) }
+
+func TestFilePreparationStatusFollowsDownloadWhenTelegramRejectsOriginalEdit(t *testing.T) {
+	setupPrivateSkip(t)
+	peer := harness.UserPeer(localUserID)
+	name := "prep-status-handoff.txt"
+	source := harness.Server.AddDocumentMessage(peer, peer, name, []byte("download succeeds even when the preparation edit fails"))
+	doc := source.Media.(*tg.MessageMediaDocument).Document.(*tg.Document)
+	before := len(harness.Server.Sent())
+	// Reject all edits of just the bot's initial preparation notice. The
+	// original download still succeeds; previously the old notice remained.
+	original := source.ID + 1
+	gate := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate) }) }
+	harness.Server.SetDownloadGate(gate)
+	t.Cleanup(func() { release(); harness.Server.SetDownloadGate(nil) })
+	harness.Server.RejectStatusEdit(func(req *tg.MessagesEditMessageRequest) bool {
+		return req.ID == original
+	})
+	t.Cleanup(func() { harness.Server.RejectStatusEdit(nil) })
+
+	if err := harness.Dispatcher.Dispatch(harness.Ext, harness.MessageUpdate(source)); err != nil {
+		t.Fatal(err)
+	}
+	if got := harness.Server.Sent()[before]; got.ID != original || filePrepPayload(got.Markup) == nil {
+		t.Fatalf("test did not identify the original preparation notice: %+v", got)
+	}
+	var replacement int
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		sent := harness.Server.Sent()[before:]
+		if len(sent) == 2 {
+			if _, stillPresent := harness.Server.MessageText(original); !stillPresent {
+				replacement = sent[1].ID
+				if filePrepPayload(sent[1].Markup) != nil {
+					t.Fatal("replacement still uses the preparation cancel button")
+				}
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if replacement == 0 {
+		t.Fatalf("preparation notice remained during download; sent=%+v", harness.Server.Sent()[before:])
+	}
+	if _, present := harness.Server.MessageText(source.ID); !present {
+		t.Fatal("source message was deleted")
+	}
+	release()
+	if _, err := harness.WaitFile(fmtPrepName(doc.ID, name), 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if message, ok := harness.Server.MessageText(replacement); ok && strings.Contains(message, "处理完成") {
+			if sent := harness.Server.Sent()[before:]; len(sent) != 2 {
+				t.Fatalf("duplicate status notices: %+v", sent)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("replacement notice did not track completion; sent=%+v edits=%+v", harness.Server.Sent()[before:], harness.Server.Edits())
+}
+
+func TestFilePreparationStatusReusesOriginalNoticeOnSuccess(t *testing.T) {
+	setupPrivateSkip(t)
+	peer := harness.UserPeer(localUserID)
+	source := harness.Server.AddDocumentMessage(peer, peer, "prep-fast-finish.txt", []byte("fast"))
+	before := len(harness.Server.Sent())
+	if err := harness.Dispatcher.Dispatch(harness.Ext, harness.MessageUpdate(source)); err != nil {
+		t.Fatal(err)
+	}
+	original := harness.Server.Sent()[before]
+	if filePrepPayload(original.Markup) == nil {
+		t.Fatal("original preparation cancel button missing")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		msg, ok := harness.Server.MessageText(original.ID)
+		if ok && strings.Contains(msg, "处理完成") {
+			if sent := harness.Server.Sent()[before:]; len(sent) != 1 {
+				t.Fatalf("more than one status notice: %+v", sent)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("original message never reached completion; edits=%+v", harness.Server.Edits())
+}
