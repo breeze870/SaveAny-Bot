@@ -174,6 +174,7 @@ export interface UserItem {
   skip_download_history: boolean
   conflict_strategy: string
   watch_notify: boolean
+  merge_forward: boolean
   storage_filter: UserStorageFilter
 }
 
@@ -188,6 +189,7 @@ export interface UserPatch {
   skip_download_history?: boolean
   conflict_strategy?: string
   watch_notify?: boolean
+  merge_forward?: boolean
   storage_filter?: UserStorageFilter
 }
 

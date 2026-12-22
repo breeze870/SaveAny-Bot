@@ -194,6 +194,7 @@ type UserResponse struct {
 	FilenameTemplate    string            `json:"filename_template"`
 	SkipDownloadHistory bool              `json:"skip_download_history"`
 	ConflictStrategy    string            `json:"conflict_strategy"`
+	MergeForward        bool              `json:"merge_forward"`
 	WatchNotify         bool              `json:"watch_notify"`
 	StorageFilter       UserStorageFilter `json:"storage_filter"`
 }
@@ -208,6 +209,7 @@ type UserPatch struct {
 	FilenameTemplate    *string            `json:"filename_template,omitempty"`
 	SkipDownloadHistory *bool              `json:"skip_download_history,omitempty"`
 	ConflictStrategy    *string            `json:"conflict_strategy,omitempty"`
+	MergeForward        *bool              `json:"merge_forward,omitempty"`
 	WatchNotify         *bool              `json:"watch_notify,omitempty"`
 	StorageFilter       *UserStorageFilter `json:"storage_filter,omitempty"`
 }

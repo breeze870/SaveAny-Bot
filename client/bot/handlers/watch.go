@@ -450,7 +450,7 @@ func RunWatchMediaEvents(runCtx context.Context, events <-chan userclient.MediaM
 				if !matched {
 					goto startCreateTask
 				}
-				dirPath = matchedDirPath.String()
+				dirPath = matchedDirPath.Resolve(dirPath)
 				if matchedStorageName.Usable() {
 					stor, err = storage.GetStorageByUserIDAndName(ctx, user.ChatID, matchedStorageName.String())
 					if err != nil {

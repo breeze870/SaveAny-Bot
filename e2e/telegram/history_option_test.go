@@ -211,3 +211,86 @@ func TestHistoryAlbumRedownloadOnlySelected(t *testing.T) {
 		t.Fatal("retried more than the selected item")
 	}
 }
+
+// Forwarding independent messages in one upstream merge window must preserve
+// our filename template, scoped receipts and one-file history override.
+func TestCustomHistoryAcrossMergeForwardWindow(t *testing.T) {
+	usr := setupPrivateSkip(t)
+	usr.MergeForward = true
+	usr.SkipDownloadHistory = true
+	if err := database.UpdateUser(harness.Context, usr); err != nil {
+		t.Fatal(err)
+	}
+	peer := harness.UserPeer(localUserID)
+	a := harness.Server.AddDocumentMessage(peer, peer, "merge-a.txt", []byte("merge A"))
+	b := harness.Server.AddDocumentMessage(peer, peer, "merge-b.txt", []byte("merge B"))
+	name := func(m *tg.Message) string {
+		d := m.Media.(*tg.MessageMediaDocument).Document.(*tg.Document)
+		return fmt.Sprintf("%d_%s", d.ID, d.Attributes[0].(*tg.DocumentAttributeFilename).FileName)
+	}
+	an, bn := name(a), name(b)
+	folder := strings.TrimSuffix(an, filepath.Ext(an))
+	send := func(m *tg.Message) {
+		t.Helper()
+		if err := harness.Dispatch(harness.MessageUpdate(m)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := privateCount(t)
+	send(a)
+	send(b)
+	for _, f := range []string{an, bn} {
+		if _, err := harness.WaitFile(filepath.Join(folder, f), 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	privateIdle(t)
+	if privateCount(t) != n+1 {
+		t.Fatal("merged window did not become exactly one task")
+	}
+	for _, f := range []string{an, bn} {
+		if err := os.Remove(filepath.Join(harness.LocalPath, folder, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := len(harness.Server.Sent())
+	for _, m := range []*tg.Message{a, b} {
+		repeat := harness.Server.AddTextMessage(peer, peer, "repeat merged media")
+		repeat.SetMedia(m.Media)
+		send(repeat)
+	}
+	var id int
+	var offer []byte
+	count := 0
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		count = 0
+		for _, m := range harness.Server.Sent()[before:] {
+			if data := historyAction(m.Markup, "offer"); data != nil {
+				count++
+				if strings.Contains(m.Text, "merge-a.txt") {
+					id, offer = m.ID, data
+				}
+			}
+		}
+		if count == 2 && offer != nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if count != 2 || offer == nil || privateCount(t) != n+1 {
+		t.Fatal("merged history did not skip both files")
+	}
+	pressHistory(t, id, localUserID, offer)
+	cid, confirm := lastHistoryEdit(t, "confirm")
+	if cid != id {
+		t.Fatal("wrong retry confirmation")
+	}
+	pressHistory(t, id, localUserID, confirm)
+	if data, err := harness.WaitFile(filepath.Join(folder, an), 10*time.Second); err != nil || string(data) != "merge A" {
+		t.Fatalf("one-time redownload %q %v", data, err)
+	}
+	privateIdle(t)
+	if _, err := os.Stat(filepath.Join(harness.LocalPath, folder, bn)); !os.IsNotExist(err) || privateCount(t) != n+2 {
+		t.Fatal("retried more than one selection")
+	}
+}

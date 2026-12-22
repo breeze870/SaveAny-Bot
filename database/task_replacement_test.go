@@ -149,7 +149,7 @@ func TestTaskReplacementIsAdditiveAndPreservesPreviouslyDoneReceipts(t *testing.
 		t.Fatalf("dedup receipt changed: %q %v", receipt, err)
 	}
 	var schema int
-	if err := db.Raw("SELECT MAX(version) FROM schema_migrations").Scan(&schema).Error; err != nil || schema != 1 {
-		t.Fatalf("rollback-compatible schema number expected: %d %v", schema, err)
+	if err := db.Raw("SELECT MAX(version) FROM schema_migrations").Scan(&schema).Error; err != nil || schema != CurrentSchemaVersion {
+		t.Fatalf("no additional custom schema bump expected: %d %v", schema, err)
 	}
 }

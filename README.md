@@ -19,7 +19,7 @@
 
 ## fnOS custom build (`custom`)
 
-This branch is based on [krau/SaveAny-Bot v1.0.0](https://github.com/krau/SaveAny-Bot/releases/tag/v1.0.0) and retains its upstream features. In this fork, `main` mirrors official stable releases; `custom` carries the differences below. The upstream Docker image shown in Quick Start does not contain these changes.
+This branch is based on [krau/SaveAny-Bot v1.1.0](https://github.com/krau/SaveAny-Bot/releases/tag/v1.1.0) and retains its upstream features. In this fork, `main` mirrors official stable releases; `custom` carries the differences below. The upstream Docker image shown in Quick Start does not contain these changes.
 
 ### Changes from upstream
 
@@ -28,7 +28,7 @@ This branch is based on [krau/SaveAny-Bot v1.0.0](https://github.com/krau/SaveAn
 | Telegram filename template | Use `{{.fileid}}` to include the Telegram media ID, for example `{{.fileid}}_{{.origname}}`. Missing extensions can be inferred from media type, and existing files using the older naming convention are still recognized. |
 | Download deduplication | With **Always skip**, active downloads of the same media ID to the same storage and directory do not queue twice. The optional history switch under **Users → Edit → Filename conflict strategy → Always skip** is off by default. When enabled, a successful receipt can prevent another download even if the file moved. Removing task-list records does not remove receipts. |
 | One-time redownload | A manual Bot forward that matches history can be downloaded again just once, without turning off the switch or clearing history. Watched chats skip silently. Failed or cancelled downloads do not create receipts; older downloads without receipts are not backfilled automatically. Persistent history is not supported for Telegram chats used as destination storage. |
-| Cancellable file preparation | Preparation for a single Telegram forward or a reply with `/save` can be cancelled and has a 60-second timeout. Neither creates a download task. After admission, download progress takes over the original notice; if Telegram rejects the edit, the Bot sends a replacement and attempts to remove the stale notice. This preparation control does not cover albums, links or webpage extraction. |
+| Cancellable file preparation | Preparation for a single Telegram forward or a reply with `/save` can be cancelled and has a 60-second timeout. Neither creates a download task. After admission, download progress takes over the original notice; if Telegram rejects the edit, the Bot sends a replacement and attempts to remove the stale notice. This preparation control does not cover albums, timed merge-forward (when enabled), links or webpage extraction. |
 | Web diagnostics | Administrators can open **System → View logs** to see stages, outcomes, reason categories and elapsed time. The last 24 hours and at most 256 entries are kept in memory and cleared on restart. Filenames, URLs, credentials and raw errors are omitted. |
 | Expandable batch details | A forwarded media group remains one scheduled task. Desktop and mobile views can expand the summary to see each file's name, size, status and available progress without changing how the batch is processed. |
 | Telegram video thumbnails | Single-video rows and batch details show Telegram's native static thumbnail when available without downloading the video. A placeholder appears when the source or supported thumbnail is unavailable or the fetch fails. |
@@ -36,7 +36,9 @@ This branch is based on [krau/SaveAny-Bot v1.0.0](https://github.com/krau/SaveAn
 | Read-only download records | Open **Download Records** in the web console to page through task records and saved Telegram message references, or browse the separate deduplication receipts. The history shows the stored path and receipt key only; legacy records do not contain a time or source message. |
 | Clear completed downloads | A confirmation is required. The action removes completed download records across filters, not queued, active, failed, partial, cancelled, upload or storage-transfer tasks. Files on disk and deduplication receipts remain intact. |
 
-Custom builds use versions such as `1.0.0+custom.3`. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
+Custom builds use versions such as `1.1.0+custom.1`. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
+
+**Upgrade note:** v1.1.0 migrates the database schema to 2 even with timed merge-forward disabled. Back up the stopped previous instance, including its database, configuration and cache. Rolling back to 1.0.0 requires restoring the pre-upgrade database snapshot. The new merge-forward option is off by default; history deduplication uses each actual destination folder. A newly created merged folder is a different scope from the old individual-file folder, so that earlier history does not block it.
 
 ## Upstream features
 
@@ -82,7 +84,7 @@ docker logs saveany-bot | grep -E "Web UI available at|Generated web admin passw
 
 The logged `127.0.0.1` URL is the host-side address when the port is published. If Docker runs on another machine, replace `127.0.0.1` with that machine's IP.
 
-`latest` tracks the newest stable release. Pin an exact image tag such as `1.0.0` when you need a reproducible deployment.
+`latest` tracks the newest stable release. Pin an exact image tag such as `1.1.0` when you need a reproducible deployment.
 
 For a binary deployment, pass the address directly:
 

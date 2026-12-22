@@ -43,8 +43,8 @@ func Init(ctx context.Context, path string) {
 	if err := db.WithContext(ctx).AutoMigrate(&mediaReceipt{}); err != nil {
 		logger.Fatalf("Private media receipt initialization failed: %v", err)
 	}
-	// This optional additive table leaves schema_migrations at v1 so rollback
-	// binaries can still open the database and read the original task history.
+	// Private retry bookkeeping is additive and does not change the upstream
+	// schema version. Upstream v1.1.0 requires version 2.
 	if err := db.WithContext(ctx).AutoMigrate(&taskReplacement{}); err != nil {
 		logger.Fatalf("Task retry history initialization failed: %v", err)
 	}
