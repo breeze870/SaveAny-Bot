@@ -1,0 +1,76 @@
+name: Release fnOS 1.1.0+custom.2
+
+on:
+  push:
+    branches: [custom]
+    paths: ['.github/workflows/release-custom-2.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'breeze870/SaveAny-Bot' && github.event.before == '4f62ca007df8f639652fe81838999c4a847d4564'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.before }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build Web UI and run checks
+        run: |
+          pnpm --dir web/ui install --frozen-lockfile
+          pnpm --dir web/ui run typecheck
+          pnpm --dir web/ui run build
+          go test ./...
+          go vet ./...
+          go test -tags=e2e ./e2e ./e2e/telegram -count=1
+      - name: Package fnOS Linux amd64
+        env:
+          SOURCE: ${{ github.event.before }}
+          CGO_ENABLED: '0'
+          VERSION: 1.1.0+custom.2
+        run: |
+          pkg=github.com/krau/SaveAny-Bot/config
+          go build -trimpath -ldflags "-s -w -X $pkg.Version=$VERSION -X $pkg.Docker=true -X $pkg.GitCommit=$SOURCE -X $pkg.BuildTime=$(date -u +%FT%TZ)" -o saveany-bot .
+          ./saveany-bot version | grep -F "$VERSION linux/amd64"
+          archive="saveany-bot-$VERSION-fnos-linux-amd64.tar.gz"
+          tar czf "$archive" saveany-bot README_zh.md LICENSE
+          sha256sum "$archive" > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fnos
+          path: |
+            saveany-bot-*.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 2
+
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fnos
+      - name: Publish verified fnOS package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.before }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create 'v1.1.0+custom.2' saveany-bot-*.tar.gz SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title '1.1.0+custom.2' \
+            --notes '飞牛 Docker 版（Linux x86-64）。新增「合批自动建子目录」与「同一存储跨目录去重」。升级保留已有合批用户的建目录行为，跨目录去重默认关闭。建议备份数据卷后升级。'
