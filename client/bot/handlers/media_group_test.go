@@ -175,6 +175,7 @@ func TestHandleSilentSaveMediaMergeForwardAggregatesWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	user.MergeForward = true
+	user.MergeCreateDir = true
 	if err := database.UpdateUser(t.Context(), user); err != nil {
 		t.Fatal(err)
 	}
@@ -321,5 +322,19 @@ func TestHandleConfigMergeForwardCallbackTogglesSetting(t *testing.T) {
 	}
 	if user.MergeForward {
 		t.Fatalf("MergeForward = true after second toggle, want false")
+	}
+	user.ConflictStrategy = "skip"
+	if err := database.UpdateUser(t.Context(), user); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"mergedir", "history true", "acrossdirs true"} {
+		upd.CallbackQuery.Data = fmt.Appendf(nil, "%s %s", tcbdata.TypeConfig, action)
+		if err := handleConfigCallback(ctx, upd); err != dispatcher.EndGroups {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+	user, err = database.GetUserByChatID(t.Context(), userID)
+	if err != nil || user.MergeForward || !user.MergeCreateDir || !user.SkipDownloadHistory || !user.HistoryAcrossDirs {
+		t.Fatalf("independent toggles: %+v %v", user, err)
 	}
 }

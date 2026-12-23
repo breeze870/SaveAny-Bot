@@ -21,7 +21,7 @@ import (
 	"github.com/krau/SaveAny-Bot/storage"
 )
 
-type reservation struct{ taskID string }
+type reservation struct{ taskID, storageKey string }
 
 var active = struct {
 	sync.Mutex
@@ -38,8 +38,22 @@ func receiptKey(st storage.Storage, target string, f tfile.TGFile) string {
 	if id.Kind == "" || id.ID == 0 || st.Type() == storenum.Telegram || storage.ID(st) == 0 {
 		return ""
 	}
+	return directoryReceiptKey(storage.ID(st), st.Name(), dirKey(target), id)
+}
+
+func directoryReceiptKey(storeID uint, name, dir string, id tfile.FileIdentity) string {
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%d:%q:%q:%q:%d",
-		storage.ID(st), st.Name(), dirKey(target), id.Kind, id.ID)))
+		storeID, name, dir, id.Kind, id.ID)))
+}
+
+func storageReceiptKey(st storage.Storage, f tfile.TGFile) string {
+	id := tfile.Identity(f.Location())
+	storeID := storage.ID(st)
+	if id.Kind == "" || id.ID == 0 || st.Type() == storenum.Telegram || storeID == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "storage:%d:%q:%q:%d",
+		storeID, st.Name(), id.Kind, id.ID)))
 }
 
 func activeKey(st storage.Storage, target string, f tfile.TGFile) string {
@@ -70,7 +84,7 @@ const (
 )
 
 // ReserveActive prevents duplicate work from the check until the task ends.
-func ReserveActive(st storage.Storage, target string, f tfile.TGFile) (*Lease, bool) {
+func ReserveActive(st storage.Storage, target string, f tfile.TGFile, acrossDirs bool) (*Lease, bool) {
 	key := activeKey(st, target, f)
 	var lease *Lease
 	if key != "" {
@@ -88,7 +102,16 @@ func ReserveActive(st storage.Storage, target string, f tfile.TGFile) (*Lease, b
 			active.Unlock()
 			return nil, true
 		}
-		entry := &reservation{}
+		storageKey := storageReceiptKey(st, f)
+		if acrossDirs && storageKey != "" {
+			for _, r := range active.entries {
+				if r.storageKey == storageKey && (r.taskID == "" || core.HasTask(r.taskID)) {
+					active.Unlock()
+					return nil, true
+				}
+			}
+		}
+		entry := &reservation{storageKey: storageKey}
 		active.entries[key] = entry
 		lease = &Lease{key, entry}
 		active.Unlock()
@@ -97,12 +120,12 @@ func ReserveActive(st storage.Storage, target string, f tfile.TGFile) (*Lease, b
 }
 
 func Reserve(ctx context.Context, st storage.Storage, target string, f tfile.TGFile) (*Lease, bool, error) {
-	lease, reason, err := Check(ctx, st, target, f, false)
+	lease, reason, err := Check(ctx, st, target, f, false, false)
 	return lease, reason != Allow, err
 }
 
-func Check(ctx context.Context, st storage.Storage, target string, f tfile.TGFile, history bool) (_ *Lease, reason Reason, err error) {
-	lease, active := ReserveActive(st, target, f)
+func Check(ctx context.Context, st storage.Storage, target string, f tfile.TGFile, history, acrossDirs bool) (_ *Lease, reason Reason, err error) {
+	lease, active := ReserveActive(st, target, f, history && acrossDirs)
 	if active {
 		return nil, InProgress, nil
 	}
@@ -116,6 +139,18 @@ func Check(ctx context.Context, st storage.Storage, target string, f tfile.TGFil
 			return nil, Allow, err
 		} else if saved != "" {
 			return nil, PreviouslySaved, nil
+		}
+		if acrossDirs {
+			storeID, name, id := storage.ID(st), st.Name(), tfile.Identity(f.Location())
+			found, err := database.HasStorageReceipt(ctx, storageReceiptKey(st, f), func(dir string) string {
+				return directoryReceiptKey(storeID, name, dir, id)
+			})
+			if err != nil {
+				return nil, Allow, err
+			}
+			if found {
+				return nil, PreviouslySaved, nil
+			}
 		}
 	}
 	if exists, err := ExistingPath(ctx, st, target, f); err != nil {
@@ -222,7 +257,7 @@ func Published(ctx context.Context, st storage.Storage, saved string, f tfile.TG
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := database.SetMediaReceipt(ctx, key, saved); err != nil {
+	if err := database.SaveMediaReceipt(ctx, key, storageReceiptKey(st, f), saved); err != nil {
 		log.FromContext(ctx).Warnf("Failed to index saved Telegram media: %v", err)
 	}
 }

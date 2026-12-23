@@ -580,7 +580,7 @@ func queueWatchMedia(ctx *ext.Context, botCtx *ext.Context, user *database.User,
 		var skip bool
 		var err error
 		var reason tgdedup.Reason
-		lease, reason, err = tgdedup.Check(ctx, stor, target, file, user.SkipDownloadHistory)
+		lease, reason, err = tgdedup.Check(ctx, stor, target, file, user.SkipDownloadHistory, user.HistoryAcrossDirs)
 		skip = reason != tgdedup.Allow
 		if skip || err != nil {
 			return false, err

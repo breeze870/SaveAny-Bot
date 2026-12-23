@@ -288,6 +288,15 @@ func TestCreateAndAddMergedBatchWithoutRulesCreatesSharedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	user, err := database.GetUserByChatID(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user.MergeCreateDir = true
+	if err := database.UpdateUser(t.Context(), user); err != nil {
+		t.Fatal(err)
+	}
+
 	ctx := newTestExtContext(t, userID)
 	files := []tfile.TGFileMessage{
 		makeTestTGFile(t, ctx.Raw, 401, 0, "clip.mp4"),

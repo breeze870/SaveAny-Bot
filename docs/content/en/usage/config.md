@@ -45,7 +45,7 @@ The conflict strategy only kicks in for storage backends that can detect the exi
 
 When **Merge forwards** is enabled for a user (in `/config` or on the **Users** page in the web console), all media messages sent or forwarded by that user within the configured `media_group_timeout` window are grouped into a single batch—even if Telegram splits videos and photos into separate messages or different `GroupedID`s.
 
-- If more than one file arrives in the window, they are saved together into one newly created subdirectory (named after the first file) unless a rule assigns an explicit concrete directory path.
+- In custom.2, **Auto-create batch folder** controls folder creation for merged forwards. Turn it off to keep one batch in the selected folder. Explicit routing rules take precedence. Users upgrading with merge enabled retain automatic folders.
 - If rules are enabled, files in a merged batch match `IS-ALBUM true` rules together, so an `IS-ALBUM true <storage> NEW-FOR-ALBUM` rule routes all files in the batch to the same storage and subdirectory.
 - A single file arriving alone in the window is saved normally without creating an extra subdirectory.
 - Disabled by default so users who do not need it incur no aggregation delay.
@@ -84,7 +84,7 @@ Examples:
 /template {{.origname}}
 ```
 
-To skip repeated forwards of the same media, use `{{.fileid}}_{{.origname}}` and set the conflict strategy to “Always skip”. This only skips an existing file at the same destination path; it does not compare file contents.
+To skip repeated forwards of the same media, use `{{.fileid}}_{{.origname}}` and set the conflict strategy to “Always skip”. Enable **Skip previously downloaded files** to match successful receipts even after files move. Optionally enable **Skip across folders in this storage** to check receipts and active downloads by storage ID and name, Telegram media type and media ID across folders.
 
 {{< hint info >}}
 When an album is saved as a batch (media groups sent to the bot, and watched albums matched by a `NEW-FOR-ALBUM` rule), files without their own caption use the album's caption for template variables and message rules, so `{{.msgtags}}` and `{{.msgraw}}` are populated for every item. If the template produces the same name for several items, later items keep their generated name.

@@ -126,10 +126,15 @@ func TestPrivateSkipPendingAndInferredExtension(t *testing.T) {
 	}
 }
 
-func TestPrivateSkipWatch(t *testing.T)    { privateWatch(t, false) }
-func TestPrivateHistoryWatch(t *testing.T) { privateWatch(t, true) }
-func privateWatch(t *testing.T, history bool) {
+func TestPrivateSkipWatch(t *testing.T)           { privateWatch(t, false, false) }
+func TestPrivateHistoryWatch(t *testing.T)        { privateWatch(t, true, false) }
+func TestCrossDirectoryHistoryWatch(t *testing.T) { privateWatch(t, true, true) }
+func privateWatch(t *testing.T, history, across bool) {
 	usr := setupPrivateSkip(t)
+	usr.HistoryAcrossDirs = across
+	if err := database.UpdateUser(harness.Context, usr); err != nil {
+		t.Fatal(err)
+	}
 	if err := database.SetSkipDownloadHistory(harness.Context, usr.ID, history); err != nil {
 		t.Fatal(err)
 	}
@@ -223,6 +228,9 @@ func privateWatch(t *testing.T, history bool) {
 	event(other, chatID)
 	for filename := range map[string]struct{}{name: {}, fmt.Sprintf("%d_other.txt", otherID): {}} {
 		albumPath := filepath.Join(fmt.Sprintf("%d_watched", doc.ID), filename)
+		if across && filename == name {
+			continue
+		}
 		if _, err := harness.WaitFile(albumPath, 10*time.Second); err != nil {
 			t.Fatal(err)
 		}
@@ -237,8 +245,15 @@ func privateWatch(t *testing.T, history bool) {
 	event(otherAgain, chatID)
 	timeout := max(config.C().Telegram.MediaGroupTimeout, 1)
 	time.Sleep(time.Duration(timeout)*time.Second + 200*time.Millisecond)
-	if got := privateCount(t); got != n+3 {
-		t.Fatalf("watched album duplicate: got %d tasks, want %d", got, n+3)
+	want := n + 3
+	if across {
+		want--
+		if _, err := os.Stat(filepath.Join(harness.LocalPath, fmt.Sprintf("%d_watched", doc.ID), name)); !os.IsNotExist(err) {
+			t.Fatal("watched duplicate was saved in a new folder")
+		}
+	}
+	if got := privateCount(t); got != want {
+		t.Fatalf("watched album duplicate: got %d tasks, want %d", got, want)
 	}
 }
 

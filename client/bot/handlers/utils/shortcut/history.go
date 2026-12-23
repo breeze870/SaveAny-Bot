@@ -36,6 +36,7 @@ type historyRetry struct {
 	storeID           uint
 	storeName, target string
 	file              tfile.TGFileMessage
+	acrossDirs        bool
 	offered, consumed bool
 	conflict          string
 }
@@ -46,10 +47,10 @@ func historyButton(label, token, action string) tg.KeyboardInlineButtonRow {
 	}}
 }
 
-func historyNotice(userID, chatID int64, st storage.Storage, target string, f tfile.TGFileMessage) (string, *tg.ReplyInlineMarkup) {
+func historyNotice(userID, chatID int64, st storage.Storage, target string, f tfile.TGFileMessage, acrossDirs bool) (string, *tg.ReplyInlineMarkup) {
 	text := HistoryText("曾下载过，已跳过：", "Previously downloaded; skipped: ") + f.Name()
 	id := xid.New().String()
-	plan := &historyRetry{userID: userID, chatID: chatID, storeID: storage.ID(st), storeName: st.Name(), target: target, file: f}
+	plan := &historyRetry{userID: userID, chatID: chatID, storeID: storage.ID(st), storeName: st.Name(), target: target, file: f, acrossDirs: acrossDirs}
 	if err := cache.Set(id, plan); err != nil {
 		return text + "\n" + HistoryText("暂时无法创建重下入口，请重新转发。", "Retry unavailable. Please forward again."), nil
 	}
@@ -93,7 +94,7 @@ func HandleHistoryRetry(ctx *ext.Context, update *ext.Update, chatID int64) erro
 	if err != nil || st.Name() != retry.storeName {
 		return answer(HistoryText("原存储已变更或不可用，请重新转发。", "Original storage is unavailable. Forward the item again."))
 	}
-	lease, active := tgdedup.ReserveActive(st, retry.target, retry.file)
+	lease, active := tgdedup.ReserveActive(st, retry.target, retry.file, retry.acrossDirs)
 	if active {
 		return answer(HistoryText("该媒体已在队列中。", "This media is already queued."))
 	}

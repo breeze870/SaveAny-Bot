@@ -69,6 +69,8 @@ const form = reactive({
   apply_rule: false,
   watch_notify: false,
   merge_forward: false,
+  merge_create_dir: false,
+  history_across_dirs: false,
   filename_strategy: '',
   filename_template: '',
   conflict_strategy: '',
@@ -100,7 +102,8 @@ function openCreate() {
   editing.value = null
   Object.assign(form, {
     chat_id: '', enabled: true, silent: false, default_storage_id: '', default_dir_id: '', apply_rule: false,
-    watch_notify: false, merge_forward: false, filename_strategy: '', filename_template: '', conflict_strategy: '', skip_download_history: false,
+    watch_notify: false, merge_forward: false, merge_create_dir: false, history_across_dirs: false,
+    filename_strategy: '', filename_template: '', conflict_strategy: '', skip_download_history: false,
     mode: 'blacklist', storage_ids: [],
   })
   formOpen.value = true
@@ -118,6 +121,8 @@ async function openEdit(user: UserItem) {
     apply_rule: user.apply_rule,
     watch_notify: user.watch_notify,
     merge_forward: user.merge_forward,
+    merge_create_dir: user.merge_create_dir,
+    history_across_dirs: user.history_across_dirs,
     filename_strategy: user.filename_strategy,
     filename_template: user.filename_template,
     conflict_strategy: user.conflict_strategy,
@@ -156,6 +161,8 @@ async function save() {
     apply_rule: form.apply_rule,
     watch_notify: form.watch_notify,
     merge_forward: form.merge_forward,
+    merge_create_dir: form.merge_create_dir,
+    history_across_dirs: form.history_across_dirs,
     filename_strategy: form.filename_strategy,
     filename_template: form.filename_template,
     conflict_strategy: form.conflict_strategy,
@@ -353,6 +360,10 @@ async function remove(user: UserItem) {
               <label class="checkbox"><input v-model="form.apply_rule" type="checkbox" /><span>{{ t('users.form.applyRule') }}</span></label>
               <label class="checkbox"><input v-model="form.watch_notify" type="checkbox" /><span>{{ t('users.form.watchNotify') }}</span></label>
               <label class="checkbox"><input v-model="form.merge_forward" type="checkbox" /><span>{{ t('users.form.mergeForward') }}</span></label>
+              <label v-if="form.merge_forward" class="checkbox">
+                <input v-model="form.merge_create_dir" type="checkbox" />
+                <span>{{ t('users.form.mergeCreateDir') }}</span>
+              </label>
             </div>
             <div class="field">
               <label for="user-filter-mode">{{ t('users.form.storageFilterMode') }}</label>
@@ -391,6 +402,10 @@ async function remove(user: UserItem) {
                 <label v-if="form.conflict_strategy === 'skip'" class="checkbox">
                   <input v-model="form.skip_download_history" type="checkbox" />
                   <span>{{ t('users.form.skipDownloadHistory') }}</span>
+                </label>
+                <label v-if="form.conflict_strategy === 'skip' && form.skip_download_history" class="checkbox">
+                  <input v-model="form.history_across_dirs" type="checkbox" />
+                  <span>{{ t('users.form.historyAcrossDirs') }}</span>
                 </label>
               </div>
             </div>

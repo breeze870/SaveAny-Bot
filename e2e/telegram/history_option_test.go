@@ -215,8 +215,16 @@ func TestHistoryAlbumRedownloadOnlySelected(t *testing.T) {
 // Forwarding independent messages in one upstream merge window must preserve
 // our filename template, scoped receipts and one-file history override.
 func TestCustomHistoryAcrossMergeForwardWindow(t *testing.T) {
+	for _, mode := range []string{"auto", "flat", "reverse"} {
+		t.Run(mode, func(t *testing.T) { mergedHistory(t, mode) })
+	}
+}
+
+func mergedHistory(t *testing.T, mode string) {
 	usr := setupPrivateSkip(t)
 	usr.MergeForward = true
+	usr.MergeCreateDir = mode != "flat"
+	usr.HistoryAcrossDirs = mode == "reverse"
 	usr.SkipDownloadHistory = true
 	if err := database.UpdateUser(harness.Context, usr); err != nil {
 		t.Fatal(err)
@@ -230,6 +238,9 @@ func TestCustomHistoryAcrossMergeForwardWindow(t *testing.T) {
 	}
 	an, bn := name(a), name(b)
 	folder := strings.TrimSuffix(an, filepath.Ext(an))
+	if mode == "flat" {
+		folder = ""
+	}
 	send := func(m *tg.Message) {
 		t.Helper()
 		if err := harness.Dispatch(harness.MessageUpdate(m)); err != nil {
@@ -254,7 +265,12 @@ func TestCustomHistoryAcrossMergeForwardWindow(t *testing.T) {
 		}
 	}
 	before := len(harness.Server.Sent())
-	for _, m := range []*tg.Message{a, b} {
+	replay := []*tg.Message{a, b}
+	if mode == "reverse" {
+		replay = []*tg.Message{b, a}
+		folder = strings.TrimSuffix(bn, filepath.Ext(bn))
+	}
+	for _, m := range replay {
 		repeat := harness.Server.AddTextMessage(peer, peer, "repeat merged media")
 		repeat.SetMedia(m.Media)
 		send(repeat)

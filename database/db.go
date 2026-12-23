@@ -53,6 +53,26 @@ func Init(ctx context.Context, path string) {
 			logger.Fatalf("Private history switch initialization failed: %v", err)
 		}
 	}
+	// Schema 2 databases do not run upstream migrations again. Seed the
+	// old automatic-folder behavior only once, for existing merge users.
+	if err := Transaction(ctx, func(tx *gorm.DB) error {
+		m := tx.Migrator()
+		if !m.HasColumn(&User{}, "HistoryAcrossDirs") {
+			if err := m.AddColumn(&User{}, "HistoryAcrossDirs"); err != nil {
+				return err
+			}
+		}
+		if !m.HasColumn(&User{}, "MergeCreateDir") {
+			if err := m.AddColumn(&User{}, "MergeCreateDir"); err != nil {
+				return err
+			}
+			return tx.Exec("UPDATE users SET merge_create_dir = 1 WHERE merge_forward = 1").Error
+		}
+		return nil
+	}); err != nil {
+		logger.Fatalf("Private download settings initialization failed: %v", err)
+	}
+	resetLegacyReceipts()
 	logger.Info("Database initialized")
 }
 

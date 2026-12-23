@@ -42,6 +42,8 @@ export const zhHans = {
       filenameStrategy: '文件名策略',
       conflictStrategy: '重名策略',
       skipDownloadHistory: '已下载过的文件不再下载',
+      mergeCreateDir: '合批自动建子目录',
+      historyAcrossDirs: '同一存储跨目录去重',
       filenameTemplate: '文件名模板',
     },
     filenameStrategy: {
@@ -114,6 +116,8 @@ export const en = {
       filenameStrategy: 'Filename strategy',
       conflictStrategy: 'Conflict strategy',
       skipDownloadHistory: 'Skip previously downloaded files',
+      mergeCreateDir: 'Auto-create batch folder',
+      historyAcrossDirs: 'Skip across folders in this storage',
       filenameTemplate: 'Filename template',
     },
     filenameStrategy: {

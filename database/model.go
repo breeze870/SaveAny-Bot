@@ -19,6 +19,8 @@ type User struct {
 	Rules                []Rule
 	WatchChats           []WatchChat
 	WatchNotify          bool
+	MergeCreateDir       bool `gorm:"not null;default:false"`
+	HistoryAcrossDirs    bool `gorm:"not null;default:false"`
 	MergeForward         bool
 	FilenameStrategy     string
 	FilenameTemplate     string

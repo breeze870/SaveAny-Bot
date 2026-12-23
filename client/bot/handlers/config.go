@@ -50,6 +50,9 @@ func configMenuMarkup() *tg.ReplyInlineMarkup {
 			markup.Callback(i18n.T(i18nk.BotMsgConfigButtonTemplate), fmt.Appendf(nil, "%s template", tcbdata.TypeConfig)),
 			markup.Callback(i18n.T(i18nk.BotMsgConfigButtonMergeForward), fmt.Appendf(nil, "%s mergefwd", tcbdata.TypeConfig)),
 		}},
+		{Buttons: []tg.KeyboardInlineButton{
+			markup.Callback(shortcut.HistoryText("合批自动建子目录", "Auto-create batch folder"), fmt.Appendf(nil, "%s mergedir", tcbdata.TypeConfig)),
+		}},
 	}}
 }
 
@@ -82,6 +85,23 @@ func handleConfigCallback(ctx *ext.Context, update *ext.Update) error {
 		return handleConfigStorageCallback(ctx, update)
 	case "template":
 		return handleConfigTemplateCallback(ctx, update)
+	case "mergedir":
+		user, err := database.GetUserByChatID(ctx, update.CallbackQuery.GetUserID())
+		if err != nil {
+			return err
+		}
+		user.MergeCreateDir = !user.MergeCreateDir
+		if err := database.UpdateUser(ctx, user); err != nil {
+			return err
+		}
+		label := shortcut.HistoryText("合批自动建子目录：关", "Auto-create batch folder: Off")
+		if user.MergeCreateDir {
+			label = shortcut.HistoryText("合批自动建子目录：开", "Auto-create batch folder: On")
+		}
+		ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{ID: update.CallbackQuery.GetMsgID(), Message: configMenuText(label), ReplyMarkup: configMenuMarkup()})
+		return dispatcher.EndGroups
+	case "acrossdirs":
+		return handleHistoryConfig(ctx, update, args)
 	case "mergefwd":
 		return handleConfigMergeForwardCallback(ctx, update)
 	default:
@@ -286,6 +306,11 @@ func handleConfigConflictSTCallback(ctx *ext.Context, update *ext.Update) error 
 		inlineKeyboard.Rows = append(inlineKeyboard.Rows, tg.KeyboardInlineButtonRow{Buttons: []tg.KeyboardInlineButton{
 			markup.Callback(historySwitchText(user.SkipDownloadHistory), fmt.Appendf(nil, "%s history %t", tcbdata.TypeConfig, !user.SkipDownloadHistory)),
 		}})
+		if user.SkipDownloadHistory {
+			inlineKeyboard.Rows = append(inlineKeyboard.Rows, tg.KeyboardInlineButtonRow{Buttons: []tg.KeyboardInlineButton{
+				markup.Callback(acrossDirsText(user.HistoryAcrossDirs), fmt.Appendf(nil, "%s acrossdirs %t", tcbdata.TypeConfig, !user.HistoryAcrossDirs)),
+			}})
+		}
 	}
 
 	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{
@@ -331,6 +356,13 @@ func handleTemplateCmd(ctx *ext.Context, update *ext.Update) error {
 	return dispatcher.EndGroups
 }
 
+func acrossDirsText(on bool) string {
+	if on {
+		return shortcut.HistoryText("同一存储跨目录去重：开", "Skip across folders in this storage: On")
+	}
+	return shortcut.HistoryText("同一存储跨目录去重：关", "Skip across folders in this storage: Off")
+}
+
 func historySwitchText(on bool) string {
 	if on {
 		return shortcut.HistoryText("已下载过的文件不再下载：开", "Skip previously downloaded files: On")
@@ -350,10 +382,20 @@ func handleHistoryConfig(ctx *ext.Context, update *ext.Update, args []string) er
 		ctx.AnswerCallback(msgelem.AlertCallbackAnswer(update.CallbackQuery.GetQueryID(), shortcut.HistoryText("请先选择「始终跳过」。", "Select Always skip first.")))
 		return dispatcher.EndGroups
 	}
-	if err := database.SetSkipDownloadHistory(ctx, user.ID, args[2] == "true"); err != nil {
+	on := args[2] == "true"
+	label := historySwitchText(on)
+	if args[1] == "acrossdirs" {
+		if !user.SkipDownloadHistory {
+			return dispatcher.EndGroups
+		}
+		user.HistoryAcrossDirs = on
+		if err := database.UpdateUser(ctx, user); err != nil {
+			return err
+		}
+		label = acrossDirsText(on)
+	} else if err := database.SetSkipDownloadHistory(ctx, user.ID, on); err != nil {
 		return err
 	}
-	label := historySwitchText(args[2] == "true")
 	ctx.EditMessage(chatID(update), &tg.MessagesEditMessageRequest{ID: update.CallbackQuery.GetMsgID(), Message: configMenuText(label), ReplyMarkup: configMenuMarkup()})
 	return dispatcher.EndGroups
 }

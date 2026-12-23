@@ -36,9 +36,16 @@ This branch is based on [krau/SaveAny-Bot v1.1.0](https://github.com/krau/SaveAn
 | Read-only download records | Open **Download Records** in the web console to page through task records and saved Telegram message references, or browse the separate deduplication receipts. The history shows the stored path and receipt key only; legacy records do not contain a time or source message. |
 | Clear completed downloads | A confirmation is required. The action removes completed download records across filters, not queued, active, failed, partial, cancelled, upload or storage-transfer tasks. Files on disk and deduplication receipts remain intact. |
 
-Custom builds use versions such as `1.1.0+custom.1`. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
+Custom builds use versions such as `1.1.0+custom.2`. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
 
-**Upgrade note:** v1.1.0 migrates the database schema to 2 even with timed merge-forward disabled. Back up the stopped previous instance, including its database, configuration and cache. Rolling back to 1.0.0 requires restoring the pre-upgrade database snapshot. The new merge-forward option is off by default; history deduplication uses each actual destination folder. A newly created merged folder is a different scope from the old individual-file folder, so that earlier history does not block it.
+**Upgrade note:** v1.1.0 migrates the database schema to 2 even with timed merge-forward disabled. Back up the stopped previous instance, including its database, configuration and cache. Rolling back to 1.0.0 requires restoring the pre-upgrade database snapshot. Upgrading from custom.1 keeps schema 2 and preserves automatic folders for existing users who already merge forwards.
+
+### Batch folders and history in 1.1.0+custom.2
+
+Use **Users → Edit** or `/config`. Both preferences are off for new users.
+
+- **Merge forwards → Auto-create batch folder** (`merge_create_dir`) controls implicit folders for merged forwards. With it off, the batch stays together in the selected directory. Explicit paths and `NEW-FOR-ALBUM` rules still take precedence.
+- **Always skip → Skip previously downloaded files → Skip across folders in this storage** (`history_across_dirs`) matches active downloads and successful receipts by storage ID, storage name, Telegram media kind and media ID across directories. Existing receipts work without scanning files. Turning it off restores directory-specific checks. A one-time redownload uses the current target folder. Watched chats skip silently.
 
 ## Upstream features
 

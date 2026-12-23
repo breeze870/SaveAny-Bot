@@ -175,6 +175,8 @@ export interface UserItem {
   conflict_strategy: string
   watch_notify: boolean
   merge_forward: boolean
+  merge_create_dir: boolean
+  history_across_dirs: boolean
   storage_filter: UserStorageFilter
 }
 
@@ -190,6 +192,8 @@ export interface UserPatch {
   conflict_strategy?: string
   watch_notify?: boolean
   merge_forward?: boolean
+  merge_create_dir?: boolean
+  history_across_dirs?: boolean
   storage_filter?: UserStorageFilter
 }
 

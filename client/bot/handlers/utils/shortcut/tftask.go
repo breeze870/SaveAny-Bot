@@ -91,9 +91,9 @@ startCreateTask:
 		var err error
 		if strategy == tcbdata.ConflictStrategySkip {
 			var reason tgdedup.Reason
-			lease, reason, err = tgdedup.Check(ctx, stor, storagePath, file, user.SkipDownloadHistory)
+			lease, reason, err = tgdedup.Check(ctx, stor, storagePath, file, user.SkipDownloadHistory, user.HistoryAcrossDirs)
 			if err == nil && reason == tgdedup.PreviouslySaved {
-				msg, buttons := historyNotice(userID, chatID, stor, storagePath, file)
+				msg, buttons := historyNotice(userID, chatID, stor, storagePath, file, user.HistoryAcrossDirs)
 				reply := &tg.MessagesEditMessageRequest{ID: trackMsgID, Message: msg}
 				if buttons != nil {
 					reply.ReplyMarkup = buttons
@@ -258,7 +258,7 @@ func CreateAndAddBatchTGFileTaskWithOptions(ctx *ext.Context, userID, chatID int
 		if strategy == tcbdata.ConflictStrategyAsk {
 			return st.Exists(ctx, target)
 		}
-		lease, reason, err := tgdedup.Check(ctx, st, target, file, user.SkipDownloadHistory)
+		lease, reason, err := tgdedup.Check(ctx, st, target, file, user.SkipDownloadHistory, user.HistoryAcrossDirs)
 		if err == nil && reason == tgdedup.PreviouslySaved {
 			historyItems = append(historyItems, historyItem{st, target, file})
 		}
@@ -293,7 +293,10 @@ func CreateAndAddBatchTGFileTaskWithOptions(ctx *ext.Context, userID, chatID int
 			}
 		}
 		groupId, isGroup := file.Message().GetGroupedID()
-		useMergedDir := mergeBatch && (!ruleMatched || matchedDirPath == "" || matchedDirPath.NeedNewForAlbum())
+		// Explicit album rules retain precedence, even when automatic
+		// folder creation for otherwise unrouted forwards is disabled.
+		useMergedDir := mergeBatch && (matchedDirPath.NeedNewForAlbum() ||
+			(user.MergeCreateDir && (!ruleMatched || matchedDirPath == "")))
 		useAlbumDir := matchedDirPath.NeedNewForAlbum() && isGroup && groupId != 0
 		if !useMergedDir && !useAlbumDir {
 			storPath := path.Join(matchedDirPath.Resolve(dirPath), file.Name())
@@ -413,7 +416,7 @@ func CreateAndAddBatchTGFileTaskWithOptions(ctx *ext.Context, userID, chatID int
 	}
 
 	for _, item := range historyItems {
-		title, buttons := historyNotice(userID, chatID, item.st, item.target, item.file)
+		title, buttons := historyNotice(userID, chatID, item.st, item.target, item.file, user.HistoryAcrossDirs)
 		reply := &tg.MessagesSendMessageRequest{Message: title}
 		if buttons != nil {
 			reply.ReplyMarkup = buttons
