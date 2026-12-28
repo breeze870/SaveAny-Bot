@@ -19,7 +19,7 @@
 
 ## fnOS custom build (`custom`)
 
-This branch is based on [krau/SaveAny-Bot v1.1.0](https://github.com/krau/SaveAny-Bot/releases/tag/v1.1.0) and retains its upstream features. In this fork, `main` mirrors official stable releases; `custom` carries the differences below. The upstream Docker image shown in Quick Start does not contain these changes.
+This branch is based on [krau/SaveAny-Bot v1.1.2](https://github.com/krau/SaveAny-Bot/releases/tag/v1.1.2) and retains its upstream features. In this fork, `main` mirrors official stable releases; `custom` carries the differences below. The upstream Docker image shown in Quick Start does not contain these changes.
 
 ### Changes from upstream
 
@@ -36,7 +36,7 @@ This branch is based on [krau/SaveAny-Bot v1.1.0](https://github.com/krau/SaveAn
 | Read-only download records | Open **Download Records** in the web console to page through task records and saved Telegram message references, or browse the separate deduplication receipts. The history shows the stored path and receipt key only; legacy records do not contain a time or source message. |
 | Clear completed downloads | A confirmation is required. The action removes completed download records across filters, not queued, active, failed, partial, cancelled, upload or storage-transfer tasks. Files on disk and deduplication receipts remain intact. |
 
-Custom builds use versions such as `1.1.0+custom.2`. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
+The current custom release is `1.1.2+custom.1`, incorporating the upstream AList missing-file fix in 1.1.1 and S3 multipart completion error handling in 1.1.2 while retaining all previous custom features. Before replacing the binary in an existing fnOS Docker installation, wait for active downloads to finish, back up the data directory, configuration and executable, and preserve the existing data volume. The custom Docker binary cannot be replaced with an upstream release through the web updater.
 
 **Upgrade note:** v1.1.0 migrates the database schema to 2 even with timed merge-forward disabled. Back up the stopped previous instance, including its database, configuration and cache. Rolling back to 1.0.0 requires restoring the pre-upgrade database snapshot. Upgrading from custom.1 keeps schema 2 and preserves automatic folders for existing users who already merge forwards.
 
