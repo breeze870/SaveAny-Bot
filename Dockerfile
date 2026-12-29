@@ -1,6 +1,6 @@
 FROM node:26-alpine AS web
 WORKDIR /ui
-RUN npm install -g pnpm
+RUN npm install -g pnpm@12.14.0
 COPY web/ui/package.json web/ui/pnpm-lock.yaml web/ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ui ./

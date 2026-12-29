@@ -1,0 +1,163 @@
+name: Publish custom Docker image
+
+on:
+  push:
+    branches: [custom]
+    paths:
+      - '.github/custom-image-version'
+      - '.github/workflows/publish-custom-image.yml'
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/breeze870/saveany-bot
+
+concurrency:
+  group: publish-custom-image
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'breeze870/SaveAny-Bot'
+    uses: ./.github/workflows/ci.yml
+
+  prepare:
+    if: github.repository == 'breeze870/SaveAny-Bot'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+      tag: ${{ steps.vars.outputs.tag }}
+      build_time: ${{ steps.vars.outputs.build_time }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate image version and Compose
+        id: vars
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(cat .github/custom-image-version)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+custom\.[1-9][0-9]*$ ]]
+          TAG="${VERSION/+/\-}"
+          grep -Fx "    image: $IMAGE:$TAG" docker-compose.yml
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_time=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [verify, prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Build native image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          tags: saveany-custom:smoke
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+            GitCommit=${{ github.sha }}
+            BuildTime=${{ needs.prepare.outputs.build_time }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/breeze870/SaveAny-Bot
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          cache-from: type=gha,scope=custom-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=custom-${{ matrix.arch }}
+      - name: Verify installed application and tools
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /app/saveany-bot saveany-custom:smoke version | grep -F "$VERSION linux/$ARCH"
+          docker run --rm --entrypoint /bin/sh saveany-custom:smoke -ec 'command -v ffmpeg; command -v yt-dlp; command -v curl'
+          docker run -d --name saveany-smoke --entrypoint /app/saveany-bot -p 127.0.0.1:28081:28081 saveany-custom:smoke testenv --listen 0.0.0.0:28081 --admin-password test-admin
+          trap 'docker rm -f saveany-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:28081/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Container health check failed'
+          exit 1
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push verified architecture and record digest
+        env:
+          ARCH: ${{ matrix.arch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:sha-$GITHUB_SHA-$ARCH"
+          docker tag saveany-custom:smoke "$ref"
+          docker push "$ref"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$ref")
+          [[ "$digest" =~ ^ghcr\.io/breeze870/saveany-bot@sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$digest" > digest.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest.txt
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: false
+      - name: Publish exact version and latest manifest
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          AMD64=$(cat digests/digest-amd64/digest.txt)
+          ARM64=$(cat digests/digest-arm64/digest.txt)
+          # Never overwrite an existing exact version.
+          if docker buildx imagetools inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+            echo "Exact tag already exists: $IMAGE:$TAG. Increase the custom version for another release."
+            exit 1
+          fi
+          docker buildx imagetools create -t "$IMAGE:$TAG" "$AMD64" "$ARM64"
+          docker buildx imagetools inspect "$IMAGE:$TAG"
+          docker buildx imagetools create -t "$IMAGE:latest" "$AMD64" "$ARM64"
+          docker buildx imagetools inspect "$IMAGE:latest"
+          echo "Published $IMAGE:$TAG ($VERSION), with linux/amd64 and linux/arm64." >> "$GITHUB_STEP_SUMMARY"
