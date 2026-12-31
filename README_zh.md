@@ -19,7 +19,7 @@
 
 ## 飞牛自用版（`custom`）
 
-本分支基于 [krau/SaveAny-Bot 官方 v1.1.2](https://github.com/krau/SaveAny-Bot/releases/tag/v1.1.2)，保留官方功能。这个仓库的 `main` 只同步最新官方稳定版，定制修改维护在 `custom`；自用版镜像发布至 GitHub Container Registry（GHCR）；下文的官方镜像示例不包含定制功能。
+本分支基于 [krau/SaveAny-Bot 官方 v1.2.0](https://github.com/krau/SaveAny-Bot/releases/tag/v1.2.0)，保留官方功能。这个仓库的 `main` 只同步最新官方稳定版，定制修改维护在 `custom`；自用版镜像发布至 GitHub Container Registry（GHCR）；下文的官方镜像示例不包含定制功能。
 
 ### 相比官方版新增与修复
 
@@ -36,18 +36,18 @@
 | 下载记录（只读） | Web 后台可分页查看任务记录及文件关联的 Telegram 聊天 ID、消息 ID，也可以独立查看下载历史。历史只展示已有的保存路径与去重标识，不补造时间或来源，不提供修改或删除。 |
 | 清空已完成下载 | 任务页按钮需确认后才清理已完成的下载记录，不受当前筛选条件限制。保留排队中、运行中、失败、部分完成、已取消、上传和转存任务，以及已下载文件和去重历史。 |
 
-当前定制版为 `1.1.2+custom.1`，同步官方 1.1.1 的 AList 不存在文件判断和 1.1.2 的 S3 分片上传完成错误处理修复，保留此前所有定制功能。今后通过自有 Docker 镜像发布，不再单独构建或上传定制二进制。定制 Docker 版不能通过 Web 更新器替换成官方版。
+当前定制版为 `1.2.0+custom.1`，同步官方 1.1.3 的广播频道消息过滤修复和 1.2.0 的 Telegram 进度刷新间隔设置（设置 → Telegram，1–60 秒，默认 1 秒，实时生效），保留此前所有定制功能。今后通过自有 Docker 镜像发布，不再单独构建或上传定制二进制。定制 Docker 版不能通过 Web 更新器替换成官方版。
 
 **升级提示：** 官方 1.1.0 首次启动会将数据库 schema 升至 2，即使关闭连续转发合批也会迁移。升级前从干净停止的旧实例备份数据库、配置及缓存。回退到 1.0.0 定制版时必须一并恢复升级前的数据库备份，不能仅换二进制。从 custom.1 升级时保持 schema 2。首次启动会为已开启合批的用户保留自动建子目录的行为。新用户默认不自动建目录。跨目录去重默认关闭。
 
 ### 飞牛 Docker 部署与升级
 
-镜像固定版本：`ghcr.io/breeze870/saveany-bot:1.1.2-custom.1`，最新定制版为 `:latest`。Docker tag 不使用加号，程序内版本仍为 `1.1.2+custom.1`。支持 Linux amd64 和 arm64。GHCR 若为私有包，拉取前须使用有 read:packages 权限的账户登录。
+镜像固定版本：`ghcr.io/breeze870/saveany-bot:1.2.0-custom.1`，最新定制版为 `:latest`。Docker tag 不使用加号，程序内版本仍为 `1.2.0+custom.1`。支持 Linux amd64 和 arm64。GHCR 若为私有包，拉取前须使用有 read:packages 权限的账户登录。
 
 **现有安装：** 等待下载任务结束，干净停止容器后备份 data、downloads、cache、配置及原 Compose 文件。只修改原 Compose 的 image，保留现有端口、网络、环境变量和数据/下载/缓存挂载；若之前把自制二进制绑定到 `/app/saveany-bot`，必须取消该文件挂载，否则旧二进制会覆盖镜像的新程序。不要使用 `docker compose down -v`。拉取镜像后重建容器并核对 Web 版本、任务、去重历史及存储路径。首次从 schema 1 升级需要数据库迁移，回退时恢复升级前备份。
 
 ```yaml
-image: ghcr.io/breeze870/saveany-bot:1.1.2-custom.1
+image: ghcr.io/breeze870/saveany-bot:1.2.0-custom.1
 ```
 
 本分支的 `docker-compose.yml` 默认使用固定版本。新版本维护时更新 `.github/custom-image-version` 与 Compose 的固定 tag，推送到 custom 后由 CI 验证、构建镜像并发布 GHCR；main 始终保持官方稳定代码。
